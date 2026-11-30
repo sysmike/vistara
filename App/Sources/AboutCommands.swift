@@ -21,13 +21,33 @@ struct AboutCommands: Commands {
         Bundle.main.url(forResource: "Acknowledgements", withExtension: "txt")
     }
 
-    /// The acknowledgements, in a small monospaced font, since the license
-    /// texts are laid out in plain text.
+    /// The acknowledgements in the small system font. The file is wrapped
+    /// for a terminal; the panel is narrower, so each paragraph's lines are
+    /// joined and wrap to the panel instead.
     static func credits(from url: URL? = acknowledgements) -> NSAttributedString? {
         guard let url, let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return NSAttributedString(string: text, attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
+        return NSAttributedString(string: reflowed(text), attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
             .foregroundColor: NSColor.labelColor
         ])
+    }
+
+    /// Joins the lines of each paragraph, where blank lines part paragraphs.
+    /// A heading keeps its line; the "=" under it, which lines up only in a
+    /// monospaced font, goes.
+    static func reflowed(_ text: String) -> String {
+        var paragraphs: [[String]] = [[]]
+        for line in text.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                if !(paragraphs.last?.isEmpty ?? true) { paragraphs.append([]) }
+            } else {
+                paragraphs[paragraphs.count - 1].append(trimmed)
+            }
+        }
+        return paragraphs.filter { !$0.isEmpty }.map { lines in
+            let isHeading = lines.count == 2 && lines[1].allSatisfy { $0 == "=" }
+            return isHeading ? lines[0] : lines.joined(separator: " ")
+        }.joined(separator: "\n\n")
     }
 }
