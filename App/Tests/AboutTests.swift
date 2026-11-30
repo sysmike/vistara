@@ -28,4 +28,18 @@ struct AboutTests {
         let color = credits.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
         #expect(color == NSColor.labelColor)
     }
+
+    /// The standard panel with the credits, rendered for review.
+    @Test(arguments: [false, true])
+    func aboutPanel(dark: Bool) async throws {
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+        let credits = try #require(AboutCommands.credits())
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+        let panel = try #require(NSApp.windows.first { !before.contains(ObjectIdentifier($0)) && $0.isVisible })
+        defer { panel.close() }
+        panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        panel.displayIfNeeded()
+        let bytes = try await Screenshots.writeAsShown(panel, name: dark ? "about-dark" : "about")
+        #expect(bytes > 0)
+    }
 }
