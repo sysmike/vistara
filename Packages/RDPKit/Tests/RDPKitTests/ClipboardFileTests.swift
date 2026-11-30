@@ -211,15 +211,16 @@ struct ClipboardFileTests {
         #expect(decoded.skippedCount == 1)
     }
 
-    @Test func aRemoteNameThatClimbsOutOfTheFolderIsLeftOut() throws {
-        let list = fileList([
-            fileDescriptor("Fine.txt", size: 1),
-            fileDescriptor("..\\Outside.txt", size: 1),
-            fileDescriptor("Folder\\..\\..\\Outside.txt", size: 1)
-        ])
-        let decoded = try #require(SessionHandle.decodeFileList(list))
-        #expect(decoded.files == [RDPClipboardFile(path: "Fine.txt", size: 1, isFolder: false)])
-        #expect(decoded.skippedCount == 2)
+    /// Since FreeRDP 3.34.0, a list with a name that climbs out of the folder
+    /// is invalid as a whole (cliprdr_read_filedescriptor), so nothing of it
+    /// is pasted. Two dots inside a name are fine.
+    @Test func aListWithANameThatClimbsOutOfTheFolderIsRefused() throws {
+        for climbing in ["..\\Outside.txt", "Folder\\..\\..\\Outside.txt"] {
+            let list = fileList([fileDescriptor("Fine.txt", size: 1), fileDescriptor(climbing, size: 1)])
+            #expect(SessionHandle.decodeFileList(list) == nil)
+        }
+        let dots = try #require(SessionHandle.decodeFileList(fileList([fileDescriptor("Notes..txt", size: 1)])))
+        #expect(dots.files == [RDPClipboardFile(path: "Notes..txt", size: 1, isFolder: false)])
         // A list cut short is not read at all.
         #expect(SessionHandle.decodeFileList(Data([1, 0, 0, 0, 7])) == nil)
     }
