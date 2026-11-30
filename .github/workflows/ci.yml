@@ -360,6 +360,9 @@ jobs:
           echo "Vistara: $archs"
           [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] || status=1
           [[ ! -e "$app/Contents/Frameworks" ]] || { echo "the app carries libraries" >&2; status=1; }
+          # The licenses of what it links, for the pinned versions (#175).
+          grep -F "FreeRDP $(cut -d' ' -f1 FREERDP_VERSION)" "$app/Contents/Resources/Acknowledgements.txt" ||
+            { echo "the app lacks its acknowledgements" >&2; status=1; }
           du -sh "$app"
           exit $status
 

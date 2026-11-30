@@ -38,6 +38,7 @@ struct VistaraApp: App {
         }
         .defaultSize(width: 780, height: 480)
         .commands {
+            AboutCommands()
             SidebarCommands()
             LibraryCommands()
             SessionCommands(coordinator: coordinator)

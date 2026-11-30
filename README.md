@@ -85,4 +85,4 @@ Vistara is free software: you can redistribute it and/or modify it under the ter
 
 Vistara is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
-It links FreeRDP and OpenSSL, which are under the Apache License 2.0, a license compatible with GPLv3.
+It links FreeRDP and OpenSSL, which are under the Apache License 2.0, a license compatible with GPLv3. Their licenses ship with the app, under Vistara › About Vistara.

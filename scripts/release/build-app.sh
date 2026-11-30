@@ -59,6 +59,13 @@ if [[ -e "$app/Contents/Frameworks" ]]; then
   ls -l "$app/Contents/Frameworks" >&2
   status=1
 fi
+# The licenses of what it links, for the pinned versions (#175).
+acknowledgements="$app/Contents/Resources/Acknowledgements.txt"
+for line in "FreeRDP $(cut -d' ' -f1 "$ROOT/FREERDP_VERSION")" "OpenSSL $(cut -d' ' -f1 "$ROOT/scripts/OPENSSL_VERSION")" \
+  "GNU GENERAL PUBLIC LICENSE"; do
+  grep -qF "$line" "$acknowledgements" 2>/dev/null || { echo "error: Acknowledgements.txt lacks '$line'" >&2; status=1; }
+done
+
 while IFS= read -r dep; do
   case "$dep" in
     /usr/lib/* | /System/Library/*) ;;
