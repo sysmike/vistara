@@ -1,6 +1,6 @@
 --- a/channels/rdpdr/server/rdpdr_main.c
 +++ b/channels/rdpdr/server/rdpdr_main.c
-@@ -3473,11 +3473,14 @@
+@@ -3453,11 +3453,14 @@
  	           ", ioStatus=0x%" PRIx32 "",
  	           deviceId, completionId, ioStatus);
  
@@ -304,11 +304,34 @@
  
  	return 1;
  }
+--- a/server/shadow/shadow_channels.c
++++ b/server/shadow/shadow_channels.c
+@@ -48,18 +48,12 @@
+ 	if (!shadow_client_audin_init(client))
+ 		return ERROR_NOT_READY;
+ 
+-	if (WTSVirtualChannelManagerIsChannelJoined(client->vcm, CLIPRDR_SVC_CHANNEL_NAME))
+-	{
+-		if (shadow_client_cliprdr_init(client) < 0)
+-			return ERROR_NOT_READY;
+-	}
++	/* Vistara test server: the clipboard and display control are its own
++	 * (shadow_client.c), so the shadow server's do not take the channels. */
+ 
+ 	if (shadow_client_rdpgfx_init(client) < 0)
+ 		return ERROR_NOT_READY;
+ 
+-	if (!shadow_client_disp_init(client))
+-		return ERROR_NOT_READY;
+-
+ 	return CHANNEL_RC_OK;
+ }
+ 
 --- a/server/shadow/shadow_client.c
 +++ b/server/shadow/shadow_client.c
-@@ -37,6 +37,1458 @@
- #include "shadow.h"
+@@ -41,6 +41,1458 @@
  #include "shadow_rfx_dirty.h"
+ #include "shadow_autodetect.h"
  
 +/* Vistara test server: display control. A client's request for another
 + * desktop size is reported and then carried out, so that tests can check both
@@ -1765,7 +1788,7 @@
  #define TAG CLIENT_TAG("shadow")
  
  #define SHADOW_CLIENT_MAX_INVALID_RECTS 256
-@@ -303,6 +1755,11 @@
+@@ -317,6 +1769,11 @@
  		return FALSE;
  	if (!freerdp_settings_set_bool(settings, FreeRDP_FrameMarkerCommandEnabled, TRUE))
  		return FALSE;
@@ -1777,7 +1800,7 @@
  	if (!freerdp_settings_set_bool(settings, FreeRDP_SurfaceFrameMarkerEnabled, TRUE))
  		return FALSE;
  	if (!freerdp_settings_set_bool(
-@@ -574,6 +2031,32 @@
+@@ -597,6 +2054,32 @@
  	subsystem = server->subsystem;
  	WINPR_ASSERT(subsystem);
  
@@ -1810,7 +1833,7 @@
  	if (freerdp_settings_get_uint32(settings, FreeRDP_ColorDepth) == 24)
  	{
  		if (!freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, 16)) /* disable 24bpp */
-@@ -735,6 +2218,8 @@
+@@ -770,6 +2253,8 @@
  	WINPR_ASSERT(client);
  
  	client->suppressOutput = !(allow);
@@ -1819,10 +1842,10 @@
  
  	if (allow)
  	{
-@@ -2845,6 +4330,10 @@
- 	wMessageQueue* MsgQueue = nullptr;
+@@ -3351,6 +4836,10 @@
  	/* This should only be visited in client thread */
  	SHADOW_GFX_STATUS gfxstatus = WINPR_C_ARRAY_INIT;
+ 	BOOL dispTried = FALSE;
 +	vistaraDisp vistara_disp = WINPR_C_ARRAY_INIT;
 +	vistaraClipboard vistara_clipboard = WINPR_C_ARRAY_INIT;
 +	vistaraDrives vistara_drives = WINPR_C_ARRAY_INIT;
@@ -1830,7 +1853,7 @@
  	rdpUpdate* update = nullptr;
  
  	WINPR_ASSERT(client);
-@@ -2885,6 +4374,9 @@
+@@ -3391,6 +4880,9 @@
  
  	ChannelEvent = WTSVirtualChannelManagerGetEventHandle(client->vcm);
  	WINPR_ASSERT(ChannelEvent);
@@ -1840,7 +1863,7 @@
  
  	rc = freerdp_settings_set_bool(settings, FreeRDP_UnicodeInput, TRUE);
  	WINPR_ASSERT(rc);
-@@ -2935,6 +4427,8 @@
+@@ -3449,6 +4941,8 @@
  		}
  		events[nCount++] = ChannelEvent;
  		events[nCount++] = MessageQueue_Event(MsgQueue);
@@ -1849,7 +1872,7 @@
  
  #if defined(CHANNEL_RDPGFX_SERVER)
  		HANDLE gfxevent = rdpgfx_server_get_event_handle(client->rdpgfx);
-@@ -2950,6 +4444,14 @@
+@@ -3472,6 +4966,14 @@
  		if (status == WAIT_FAILED)
  			goto fail;
  
@@ -1864,7 +1887,7 @@
  		if (UpdateEvent && (WaitForSingleObject(UpdateEvent, 0) == WAIT_OBJECT_0))
  		{
  			/* The UpdateEvent means to start sending current frame. It is
-@@ -3037,6 +4539,8 @@
+@@ -3580,6 +5082,8 @@
  					break;
  
  				case DRDYNVC_STATE_READY:
@@ -1873,9 +1896,9 @@
  #if defined(CHANNEL_AUDIN_SERVER)
  					if (client->audin && !IFCALLRESULT(TRUE, client->audin->IsOpen, client->audin))
  					{
-@@ -3190,6 +4694,16 @@
- 
- fail:
+@@ -3745,6 +5249,16 @@
+ 	/* The sound thread uses the channels: stop it first */
+ 	shadow_client_sound_thread_stop(client);
  
 +	vistara_clipboard_close(&vistara_clipboard);
 +	vistara_drives_close(&vistara_drives);
