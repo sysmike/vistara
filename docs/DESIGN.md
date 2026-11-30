@@ -492,6 +492,7 @@ commands").
 
 | Menu | Command | Shortcut | Notes |
 | --- | --- | --- | --- |
+| Vistara | About Vistara | | Standard panel; its credits are the licenses of Vistara and of FreeRDP and OpenSSL, which it links |
 | Vistara | Settings… | Command-Comma | Standard |
 | File | New Connection… | Command-N | Standard "new" |
 | File | New Folder | Shift-Command-N | As in Finder |

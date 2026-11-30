@@ -255,6 +255,18 @@ cmake -S "$WORK/src/freerdp" -B "$WORK/obj/freerdp" ${GENERATOR[@]+"${GENERATOR[
 cmake --build "$WORK/obj/freerdp" --parallel "$JOBS"
 cmake --install "$WORK/obj/freerdp"
 
+# The licenses the app ships with (scripts/embed-licenses.sh), from the
+# pinned sources: FreeRDP's and OpenSSL's, and the notice of the public
+# domain MD4 and MD5 code WinPR builds in (WITH_INTERNAL_MD4, _MD5).
+LICENSES="$PREFIX/share/vistara-licenses"
+mkdir -p "$LICENSES"
+cp "$WORK/src/freerdp/LICENSE" "$LICENSES/FreeRDP-LICENSE.txt"
+cp "$WORK/src/openssl/LICENSE.txt" "$LICENSES/OpenSSL-LICENSE.txt"
+# md5.c's opening comment, from the author's line to the end of the terms.
+awk 'NR == 1 { next } /^ \*\// { exit } { sub(/^ \* ?/, ""); print }' \
+  "$WORK/src/freerdp/winpr/libwinpr/crypto/md5.c" | sed -n '/^Author:/,/cut-down "BSD license"/p' \
+  >"$LICENSES/MD4-MD5-NOTICE.txt"
+
 # One archive for the app to link: FreeRDP, WinPR, and OpenSSL's static
 # libraries. The linker takes only the objects it needs from it.
 archives=()
@@ -290,6 +302,12 @@ while IFS= read -r lib; do
     esac
   done < <(otool -L "$lib" | tail -n +2 | awk '{print $1}')
 done < <(find "$PREFIX/lib" -maxdepth 1 -type f -name '*.dylib')
+for name in FreeRDP-LICENSE OpenSSL-LICENSE; do
+  grep -F "Apache License" "$PREFIX/share/vistara-licenses/$name.txt" >/dev/null ||
+    { echo "$name.txt is not the Apache License" >&2; status=1; }
+done
+grep -F "Redistribution and use in source and binary forms" "$PREFIX/share/vistara-licenses/MD4-MD5-NOTICE.txt" \
+  >/dev/null || { echo "MD4-MD5-NOTICE.txt lacks the terms" >&2; status=1; }
 [[ -f "$PREFIX/include/freerdp3/freerdp/freerdp.h" ]] || { echo "missing FreeRDP headers" >&2; status=1; }
 grep -q "FREERDP_VERSION_FULL \"$FREERDP_VERSION\"" "$PREFIX/include/freerdp3/freerdp/version.h" ||
   { echo "installed headers do not report version $FREERDP_VERSION" >&2; status=1; }
