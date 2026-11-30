@@ -57,7 +57,7 @@ struct RDPSessionTests {
         #expect(states == [.connecting, .awaitingCredentials, .disconnected(.userRequested)])
     }
 
-    @Test func aQuestionThatIgnoresCancellationCannotHoldTheSession() async {
+    @Test func aQuestionThatIgnoresCancellationCannotHoldTheSession() async throws {
         let delegate = RDPSessionDelegate(
             credentials: { _ in
                 // Deliberately not cancellable.
@@ -68,13 +68,19 @@ struct RDPSessionTests {
             },
             certificateDecision: { _ in true }
         )
-        let started = Date()
+        // Timed from the disconnect: the question holds out for 5 seconds,
+        // and setting up the connection before it varies with the machine.
+        var disconnected: Date?
         let states = await runToEnd(RDPSession(configuration: nobodyHome, delegate: delegate)) { state, session in
-            if state == .awaitingCredentials { session.disconnect() }
+            if state == .awaitingCredentials {
+                disconnected = Date()
+                session.disconnect()
+            }
         }
 
         #expect(states.last == .disconnected(.userRequested))
-        #expect(Date().timeIntervalSince(started) < 3)
+        let since = try #require(disconnected)
+        #expect(Date().timeIntervalSince(since) < 2)
     }
 
     /// Connects to `configuration` and returns how the attempt failed.
