@@ -29,6 +29,13 @@ struct AboutTests {
         #expect(color == NSColor.labelColor)
     }
 
+    @Test
+    func theCreditsWrapToThePanelButKeepParagraphsAndHeadings() {
+        let text = "Vistara is free\nsoftware.\n\n\n  Two\n  lines.\n\nFreeRDP 3.34.0\n==============\n\n   \nEnd"
+        #expect(AboutCommands.reflowed(text)
+            == "Vistara is free software.\n\nTwo lines.\n\nFreeRDP 3.34.0\n\nEnd")
+    }
+
     /// The standard panel with the credits, rendered for review.
     @Test(arguments: [false, true])
     func aboutPanel(dark: Bool) async throws {
