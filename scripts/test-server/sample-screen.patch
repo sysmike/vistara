@@ -304,6 +304,17 @@
  
  	return 1;
  }
+--- a/server/shadow/CMakeLists.txt
++++ b/server/shadow/CMakeLists.txt
+@@ -80,6 +80,8 @@
+ endif()
+ 
+ list(APPEND LIBS freerdp-server)
++# Vistara test server: the smart card probe unpacks a certificate with zlib.
++list(APPEND LIBS ZLIB::ZLIB)
+ if(WITH_WINPR_TOOLS)
+   target_compile_definitions(${MODULE_NAME} PRIVATE WITH_WINPR_TOOLS)
+   list(APPEND LIBS winpr-tools)
 --- a/server/shadow/shadow_channels.c
 +++ b/server/shadow/shadow_channels.c
 @@ -48,18 +48,12 @@
@@ -329,7 +340,7 @@
  
 --- a/server/shadow/shadow_client.c
 +++ b/server/shadow/shadow_client.c
-@@ -41,6 +41,1458 @@
+@@ -41,6 +41,1817 @@
  #include "shadow_rfx_dirty.h"
  #include "shadow_autodetect.h"
  
@@ -1338,6 +1349,357 @@
 +	}
 +}
 +
++/* Vistara test server: smart cards. When a client announces its smart card
++ * device, the server establishes a context, lists the readers, asks whether
++ * the first one has a card, and if it does, connects to it and reads the
++ * certificate of FreeRDP's emulated GIDS card (the key exchange container,
++ * DO DF24 in EF A010: a version, the size, and the zlib-compressed DER). It
++ * logs the number of readers, whether there is a card, and the certificate's
++ * SHA-256 fingerprint as "vistara-smartcard ...". It never logs a reader's
++ * name. Runs on the rdpdr channel's thread. */
++#include <stdarg.h>
++#include <zlib.h>
++#include <winpr/crypto.h>
++#include <freerdp/channels/scard.h>
++
++typedef enum
++{
++	VISTARA_CARD_CONTEXT,
++	VISTARA_CARD_READERS,
++	VISTARA_CARD_STATUS,
++	VISTARA_CARD_CONNECT,
++	VISTARA_CARD_SELECT,
++	VISTARA_CARD_READ,
++	VISTARA_CARD_DISCONNECT,
++	VISTARA_CARD_RELEASE
++} vistaraCardStep;
++
++typedef struct
++{
++	vistaraCardStep step;
++	REDIR_SCARDCONTEXT context;
++	REDIR_SCARDHANDLE card;
++	DWORD protocol;
++	WCHAR reader[256];
++	BYTE data[8192];
++	size_t dataLength;
++} vistaraCardRun;
++
++static void vistara_card_log(const char* format, ...)
++{
++	va_list args;
++	va_start(args, format);
++	(void)fprintf(stderr, "vistara-smartcard ");
++	(void)vfprintf(stderr, format, args);
++	(void)fprintf(stderr, "\n");
++	(void)fflush(stderr);
++	va_end(args);
++}
++
++static void vistara_card_release(RdpdrServerContext* context, vistaraCardRun* run)
++{
++	UINT32 completionId = 0;
++	run->step = VISTARA_CARD_RELEASE;
++	if (context->SmartcardReleaseContext(context, run, &run->context, &completionId) !=
++	    CHANNEL_RC_OK)
++	{
++		vistara_card_log("done");
++		free(run);
++	}
++}
++
++static void vistara_card_fail(RdpdrServerContext* context, vistaraCardRun* run, UINT32 ioStatus,
++                              LONG returnCode)
++{
++	vistara_card_log("failed step=%d io=0x%08x rc=0x%08x", (int)run->step, (unsigned)ioStatus,
++	                 (unsigned)returnCode);
++	if (run->step == VISTARA_CARD_CONTEXT || run->step == VISTARA_CARD_RELEASE)
++	{
++		vistara_card_log("done");
++		free(run);
++		return;
++	}
++	vistara_card_release(context, run);
++}
++
++static BOOL vistara_card_transmit(RdpdrServerContext* context, vistaraCardRun* run,
++                                  const BYTE* apdu, DWORD length)
++{
++	SCARD_IO_REQUEST pci = { run->protocol, sizeof(SCARD_IO_REQUEST) };
++	Transmit_Call call = WINPR_C_ARRAY_INIT;
++	call.handles.hContext = run->context;
++	call.handles.hCard = run->card;
++	call.pioSendPci = &pci;
++	call.cbSendLength = length;
++	call.pbSendBuffer = WINPR_CAST_CONST_PTR_AWAY(apdu, BYTE*);
++	call.pioRecvPci = nullptr;
++	call.fpbRecvBufferIsNULL = 0;
++	call.cbRecvLength = 1024;
++	UINT32 completionId = 0;
++	return context->SmartcardTransmit(context, run, &call, &completionId) == CHANNEL_RC_OK;
++}
++
++static UINT vistara_card_created(RdpdrServerContext* context, const RdpdrDevice* device)
++{
++	WINPR_UNUSED(device);
++	vistara_card_log("announced");
++	vistaraCardRun* run = calloc(1, sizeof(vistaraCardRun));
++	if (!run)
++		return CHANNEL_RC_NO_MEMORY;
++	run->step = VISTARA_CARD_CONTEXT;
++	UINT32 completionId = 0;
++	if (context->SmartcardEstablishContext(context, run, SCARD_SCOPE_SYSTEM, &completionId) !=
++	    CHANNEL_RC_OK)
++		vistara_card_fail(context, run, 0, SCARD_F_INTERNAL_ERROR);
++	return CHANNEL_RC_OK;
++}
++
++static void vistara_card_context_ready(RdpdrServerContext* context, void* data, UINT32 ioStatus,
++                                       LONG returnCode, const EstablishContext_Return* ret)
++{
++	vistaraCardRun* run = data;
++	if (ioStatus != STATUS_SUCCESS || returnCode != SCARD_S_SUCCESS || !ret)
++	{
++		vistara_card_fail(context, run, ioStatus, returnCode);
++		return;
++	}
++	run->context = ret->hContext;
++	run->step = VISTARA_CARD_READERS;
++	ListReaders_Call call = WINPR_C_ARRAY_INIT;
++	call.handles.hContext = run->context;
++	call.fmszReadersIsNULL = 0;
++	call.cchReaders = SCARD_AUTOALLOCATE;
++	UINT32 completionId = 0;
++	if (context->SmartcardListReadersW(context, run, &call, &completionId) != CHANNEL_RC_OK)
++		vistara_card_fail(context, run, 0, SCARD_F_INTERNAL_ERROR);
++}
++
++static void vistara_card_readers_listed(RdpdrServerContext* context, void* data, UINT32 ioStatus,
++                                        LONG returnCode, const ListReaders_Return* ret)
++{
++	vistaraCardRun* run = data;
++	if (ioStatus != STATUS_SUCCESS)
++	{
++		vistara_card_fail(context, run, ioStatus, returnCode);
++		return;
++	}
++	/* A multi-string of UTF-16 names, each ending in a 0, and one more 0. */
++	size_t readers = 0;
++	if (returnCode == SCARD_S_SUCCESS && ret && ret->msz)
++	{
++		const WCHAR* names = (const WCHAR*)ret->msz;
++		const size_t count = ret->cBytes / sizeof(WCHAR);
++		size_t start = 0;
++		for (size_t index = 0; index < count; index++)
++		{
++			if (names[index] != 0)
++				continue;
++			if (index == start)
++				break;
++			if (readers == 0 && index - start < ARRAYSIZE(run->reader))
++				memcpy(run->reader, &names[start], (index - start) * sizeof(WCHAR));
++			readers++;
++			start = index + 1;
++		}
++	}
++	vistara_card_log("readers count=%" PRIuz, readers);
++	if (readers == 0)
++	{
++		vistara_card_release(context, run);
++		return;
++	}
++	run->step = VISTARA_CARD_STATUS;
++	SCARD_READERSTATEW state = WINPR_C_ARRAY_INIT;
++	state.szReader = run->reader;
++	state.dwCurrentState = SCARD_STATE_UNAWARE;
++	GetStatusChangeW_Call call = WINPR_C_ARRAY_INIT;
++	call.handles.hContext = run->context;
++	call.dwTimeOut = 0;
++	call.cReaders = 1;
++	call.rgReaderStates = &state;
++	UINT32 completionId = 0;
++	if (context->SmartcardGetStatusChangeW(context, run, &call, &completionId) != CHANNEL_RC_OK)
++		vistara_card_fail(context, run, 0, SCARD_F_INTERNAL_ERROR);
++}
++
++static void vistara_card_status(RdpdrServerContext* context, void* data, UINT32 ioStatus,
++                                LONG returnCode, const GetStatusChange_Return* ret)
++{
++	vistaraCardRun* run = data;
++	if (ioStatus != STATUS_SUCCESS || returnCode != SCARD_S_SUCCESS || !ret ||
++	    ret->cReaders < 1 || !ret->rgReaderStates)
++	{
++		vistara_card_fail(context, run, ioStatus, returnCode);
++		return;
++	}
++	const BOOL present = (ret->rgReaderStates[0].dwEventState & SCARD_STATE_PRESENT) != 0;
++	vistara_card_log("card present=%d", present ? 1 : 0);
++	if (!present)
++	{
++		vistara_card_release(context, run);
++		return;
++	}
++	run->step = VISTARA_CARD_CONNECT;
++	ConnectW_Call call = WINPR_C_ARRAY_INIT;
++	call.Common.handles.hContext = run->context;
++	call.Common.dwShareMode = SCARD_SHARE_SHARED;
++	call.Common.dwPreferredProtocols = SCARD_PROTOCOL_T0 | SCARD_PROTOCOL_T1;
++	call.szReader = run->reader;
++	UINT32 completionId = 0;
++	if (context->SmartcardConnectW(context, run, &call, &completionId) != CHANNEL_RC_OK)
++		vistara_card_fail(context, run, 0, SCARD_F_INTERNAL_ERROR);
++}
++
++static void vistara_card_connected(RdpdrServerContext* context, void* data, UINT32 ioStatus,
++                                   LONG returnCode, const Connect_Return* ret)
++{
++	vistaraCardRun* run = data;
++	if (ioStatus != STATUS_SUCCESS || returnCode != SCARD_S_SUCCESS || !ret)
++	{
++		vistara_card_fail(context, run, ioStatus, returnCode);
++		return;
++	}
++	run->card = ret->hCard;
++	run->protocol = ret->dwActiveProtocol;
++	run->step = VISTARA_CARD_SELECT;
++	/* SELECT the Microsoft GIDS application by its AID. */
++	static const BYTE select[] = { 0x00, 0xA4, 0x04, 0x00, 0x0B, 0xA0, 0x00, 0x00, 0x03,
++		                           0x97, 0x42, 0x54, 0x46, 0x59, 0x02, 0x01, 0x00 };
++	if (!vistara_card_transmit(context, run, select, sizeof(select)))
++		vistara_card_fail(context, run, 0, SCARD_F_INTERNAL_ERROR);
++}
++
++static void vistara_card_disconnect(RdpdrServerContext* context, vistaraCardRun* run)
++{
++	run->step = VISTARA_CARD_DISCONNECT;
++	HCardAndDisposition_Call call = WINPR_C_ARRAY_INIT;
++	call.handles.hContext = run->context;
++	call.handles.hCard = run->card;
++	call.dwDisposition = SCARD_LEAVE_CARD;
++	UINT32 completionId = 0;
++	if (context->SmartcardDisconnect(context, run, &call, &completionId) != CHANNEL_RC_OK)
++		vistara_card_release(context, run);
++}
++
++/* The certificate from the container DO: tag DF24, a BER length, then a
++ * version of 1, the DER's size, and the DER compressed with zlib. */
++static void vistara_card_report_certificate(const vistaraCardRun* run)
++{
++	const BYTE* p = run->data;
++	size_t left = run->dataLength;
++	if (left < 3 || p[0] != 0xDF || p[1] != 0x24)
++	{
++		vistara_card_log("certificate unreadable");
++		return;
++	}
++	size_t header = 3;
++	size_t length = p[2];
++	if (p[2] == 0x81 && left >= 4)
++	{
++		length = p[3];
++		header = 4;
++	}
++	else if (p[2] == 0x82 && left >= 5)
++	{
++		length = ((size_t)p[3] << 8) | p[4];
++		header = 5;
++	}
++	if (header + length > left || length < 4 || p[header] != 0x01 || p[header + 1] != 0x00)
++	{
++		vistara_card_log("certificate unreadable");
++		return;
++	}
++	const BYTE* container = &p[header];
++	uLongf size = (uLongf)container[2] | ((uLongf)container[3] << 8);
++	BYTE der[8192];
++	if (size > sizeof(der) ||
++	    uncompress(der, &size, &container[4], (uLong)(length - 4)) != Z_OK)
++	{
++		vistara_card_log("certificate unreadable");
++		return;
++	}
++	BYTE digest[WINPR_SHA256_DIGEST_LENGTH] = WINPR_C_ARRAY_INIT;
++	if (!winpr_Digest(WINPR_MD_SHA256, der, size, digest, sizeof(digest)))
++	{
++		vistara_card_log("certificate unreadable");
++		return;
++	}
++	char hex[2 * WINPR_SHA256_DIGEST_LENGTH + 1] = WINPR_C_ARRAY_INIT;
++	for (size_t index = 0; index < sizeof(digest); index++)
++		(void)snprintf(&hex[2 * index], 3, "%02x", digest[index]);
++	vistara_card_log("certificate sha256=%s", hex);
++}
++
++static void vistara_card_transmitted(RdpdrServerContext* context, void* data, UINT32 ioStatus,
++                                     LONG returnCode, const Transmit_Return* ret)
++{
++	vistaraCardRun* run = data;
++	if (ioStatus != STATUS_SUCCESS || returnCode != SCARD_S_SUCCESS || !ret ||
++	    ret->cbRecvLength < 2 || !ret->pbRecvBuffer)
++	{
++		vistara_card_fail(context, run, ioStatus, returnCode);
++		return;
++	}
++	const BYTE* answer = ret->pbRecvBuffer;
++	const size_t length = ret->cbRecvLength - 2;
++	const BYTE sw1 = answer[length];
++	const BYTE sw2 = answer[length + 1];
++	if (run->step == VISTARA_CARD_SELECT)
++	{
++		if (sw1 != 0x90 || sw2 != 0x00)
++		{
++			vistara_card_fail(context, run, ioStatus, (LONG)((sw1 << 8) | sw2));
++			return;
++		}
++		run->step = VISTARA_CARD_READ;
++		/* GET DATA: DO DF24 in EF A010. */
++		static const BYTE getData[] = { 0x00, 0xCB, 0xA0, 0x10, 0x04, 0x5C, 0x02, 0xDF, 0x24, 0x00 };
++		if (!vistara_card_transmit(context, run, getData, sizeof(getData)))
++			vistara_card_fail(context, run, 0, SCARD_F_INTERNAL_ERROR);
++		return;
++	}
++	if (sw1 != 0x90 && sw1 != 0x61)
++	{
++		vistara_card_fail(context, run, ioStatus, (LONG)((sw1 << 8) | sw2));
++		return;
++	}
++	if (run->dataLength + length > sizeof(run->data))
++	{
++		vistara_card_fail(context, run, ioStatus, SCARD_E_INSUFFICIENT_BUFFER);
++		return;
++	}
++	memcpy(&run->data[run->dataLength], answer, length);
++	run->dataLength += length;
++	if (sw1 == 0x61)
++	{
++		/* GET RESPONSE for the rest; 0 asks for 256 bytes. */
++		const BYTE getResponse[] = { 0x00, 0xC0, 0x00, 0x00, sw2 };
++		if (!vistara_card_transmit(context, run, getResponse, sizeof(getResponse)))
++			vistara_card_fail(context, run, 0, SCARD_F_INTERNAL_ERROR);
++		return;
++	}
++	vistara_card_report_certificate(run);
++	vistara_card_disconnect(context, run);
++}
++
++static void vistara_card_disconnected(RdpdrServerContext* context, void* data, UINT32 ioStatus,
++                                      LONG returnCode)
++{
++	WINPR_UNUSED(ioStatus);
++	WINPR_UNUSED(returnCode);
++	vistara_card_release(context, data);
++}
++
++static void vistara_card_released(RdpdrServerContext* context, void* data, UINT32 ioStatus,
++                                  LONG returnCode)
++{
++	WINPR_UNUSED(context);
++	WINPR_UNUSED(ioStatus);
++	WINPR_UNUSED(returnCode);
++	vistara_card_log("done");
++	free(data);
++}
++
 +static void vistara_drives_open(rdpShadowClient* client, vistaraDrives* state)
 +{
 +	if (state->tried || !client->activated ||
@@ -1348,8 +1710,16 @@
 +	if (!rdpdr)
 +		return;
 +	rdpdr->rdpcontext = &client->context;
-+	rdpdr->supported = RDPDR_DTYP_FILESYSTEM | RDPDR_DTYP_PRINT;
++	rdpdr->supported = RDPDR_DTYP_FILESYSTEM | RDPDR_DTYP_PRINT | RDPDR_DTYP_SMARTCARD;
 +	rdpdr->OnDriveCreate = vistara_drive_created;
++	rdpdr->OnSmartcardCreate = vistara_card_created;
++	rdpdr->OnSmartcardEstablishContextComplete = vistara_card_context_ready;
++	rdpdr->OnSmartcardListReadersComplete = vistara_card_readers_listed;
++	rdpdr->OnSmartcardGetStatusChangeComplete = vistara_card_status;
++	rdpdr->OnSmartcardConnectComplete = vistara_card_connected;
++	rdpdr->OnSmartcardTransmitComplete = vistara_card_transmitted;
++	rdpdr->OnSmartcardDisconnectComplete = vistara_card_disconnected;
++	rdpdr->OnSmartcardReleaseContextComplete = vistara_card_released;
 +	rdpdr->OnPrinterCreate = vistara_printer_created;
 +	rdpdr->OnDriveQueryDirectoryComplete = vistara_drive_listed;
 +	rdpdr->OnDriveOpenFileComplete = vistara_drive_opened;
@@ -1788,7 +2158,7 @@
  #define TAG CLIENT_TAG("shadow")
  
  #define SHADOW_CLIENT_MAX_INVALID_RECTS 256
-@@ -317,6 +1769,11 @@
+@@ -317,6 +2128,11 @@
  		return FALSE;
  	if (!freerdp_settings_set_bool(settings, FreeRDP_FrameMarkerCommandEnabled, TRUE))
  		return FALSE;
@@ -1800,7 +2170,7 @@
  	if (!freerdp_settings_set_bool(settings, FreeRDP_SurfaceFrameMarkerEnabled, TRUE))
  		return FALSE;
  	if (!freerdp_settings_set_bool(
-@@ -597,6 +2054,32 @@
+@@ -597,6 +2413,32 @@
  	subsystem = server->subsystem;
  	WINPR_ASSERT(subsystem);
  
@@ -1833,7 +2203,7 @@
  	if (freerdp_settings_get_uint32(settings, FreeRDP_ColorDepth) == 24)
  	{
  		if (!freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, 16)) /* disable 24bpp */
-@@ -770,6 +2253,8 @@
+@@ -770,6 +2612,8 @@
  	WINPR_ASSERT(client);
  
  	client->suppressOutput = !(allow);
@@ -1842,7 +2212,7 @@
  
  	if (allow)
  	{
-@@ -3351,6 +4836,10 @@
+@@ -3351,6 +5195,10 @@
  	/* This should only be visited in client thread */
  	SHADOW_GFX_STATUS gfxstatus = WINPR_C_ARRAY_INIT;
  	BOOL dispTried = FALSE;
@@ -1853,7 +2223,7 @@
  	rdpUpdate* update = nullptr;
  
  	WINPR_ASSERT(client);
-@@ -3391,6 +4880,9 @@
+@@ -3391,6 +5239,9 @@
  
  	ChannelEvent = WTSVirtualChannelManagerGetEventHandle(client->vcm);
  	WINPR_ASSERT(ChannelEvent);
@@ -1863,7 +2233,7 @@
  
  	rc = freerdp_settings_set_bool(settings, FreeRDP_UnicodeInput, TRUE);
  	WINPR_ASSERT(rc);
-@@ -3449,6 +4941,8 @@
+@@ -3449,6 +5300,8 @@
  		}
  		events[nCount++] = ChannelEvent;
  		events[nCount++] = MessageQueue_Event(MsgQueue);
@@ -1872,7 +2242,7 @@
  
  #if defined(CHANNEL_RDPGFX_SERVER)
  		HANDLE gfxevent = rdpgfx_server_get_event_handle(client->rdpgfx);
-@@ -3472,6 +4966,14 @@
+@@ -3472,6 +5325,14 @@
  		if (status == WAIT_FAILED)
  			goto fail;
  
@@ -1887,7 +2257,7 @@
  		if (UpdateEvent && (WaitForSingleObject(UpdateEvent, 0) == WAIT_OBJECT_0))
  		{
  			/* The UpdateEvent means to start sending current frame. It is
-@@ -3580,6 +5082,8 @@
+@@ -3580,6 +5441,8 @@
  					break;
  
  				case DRDYNVC_STATE_READY:
@@ -1896,7 +2266,7 @@
  #if defined(CHANNEL_AUDIN_SERVER)
  					if (client->audin && !IFCALLRESULT(TRUE, client->audin->IsOpen, client->audin))
  					{
-@@ -3745,6 +5249,16 @@
+@@ -3745,6 +5608,16 @@
  	/* The sound thread uses the channels: stop it first */
  	shadow_client_sound_thread_stop(client);
  

@@ -19,12 +19,24 @@ extension SessionHandle {
         var copiesFiles = false
         var printing: RDPPrinting?
         var sharedFolders: [RDPSharedFolder] = []
+        /// Offers the remote computer this Mac's smart cards.
+        var usesSmartCards = false
+        /// For tests: FreeRDP's emulated card in place of this Mac's readers,
+        /// with `usesSmartCards`. Never set by RDPSession.
+        var emulatedSmartCard: EmulatedSmartCard?
         var keyboard: RDPKeyboard?
         /// Several monitors; with fewer than two, one of width x height.
         var monitors: [RDPMonitor] = []
         var gateway: Gateway?
         /// A program in place of the desktop (RemoteApp).
         var program: RDPProgram?
+    }
+
+    /// A certificate and its private key, both PEM, from which FreeRDP makes
+    /// an emulated card whose PIN is the session's password. For tests.
+    struct EmulatedSmartCard {
+        var certificate: String
+        var privateKey: String
     }
 
     /// The gateway to go through. Without `credentials`, it signs in with the
@@ -62,6 +74,62 @@ final class SharedFolderList {
     deinit {
         pointer?.deallocate()
         strings.forEach { free($0) }
+    }
+}
+
+extension SessionHandle.Target {
+    /// What a session connects to and with: its configuration and the
+    /// accounts the delegate gave.
+    init(_ configuration: RDPSessionConfiguration, credentials: RDPCredentials, gatewayCredentials: RDPCredentials?) {
+        self.init(
+            host: configuration.host,
+            port: configuration.port,
+            username: credentials.username,
+            domain: credentials.domain,
+            password: credentials.password,
+            width: configuration.desktopWidth,
+            height: configuration.desktopHeight,
+            scalePercent: configuration.scalePercent,
+            requiresNLA: configuration.requiresNLA,
+            audio: configuration.audio,
+            sharesClipboard: configuration.sharesClipboard,
+            copiesFiles: configuration.copiesFiles,
+            printing: configuration.printing,
+            sharedFolders: configuration.sharedFolders,
+            usesSmartCards: configuration.usesSmartCards,
+            keyboard: configuration.keyboard,
+            monitors: configuration.monitors,
+            gateway: configuration.gateway.map {
+                SessionHandle.Gateway(host: $0.host, port: $0.port, credentials: gatewayCredentials)
+            },
+            program: configuration.program
+        )
+    }
+}
+
+/// The emulated card's certificate and key as the C interface takes them,
+/// valid while this lives. The key is erased when it goes.
+final class EmulatedCardStrings {
+    private let certificate: UnsafeMutablePointer<CChar>?
+    private let key: UnsafeMutablePointer<CChar>?
+
+    init(_ card: SessionHandle.EmulatedSmartCard?) {
+        certificate = card.flatMap { strdup($0.certificate) }
+        key = card.flatMap { strdup($0.privateKey) }
+    }
+
+    func apply(to options: inout vistara_connect_options) {
+        options.emulated_card_certificate = certificate.map { UnsafePointer($0) }
+        options.emulated_card_key = key.map { UnsafePointer($0) }
+    }
+
+    deinit {
+        free(certificate)
+        if let key {
+            let length = strlen(key)
+            memset_s(key, length, 0, length)
+            free(key)
+        }
     }
 }
 
@@ -106,7 +174,10 @@ extension SessionHandle.Target {
             decide_gateway_message_context: nil,
             print_folder: nil,
             remote_app_program: nil,
-            remote_app_arguments: nil
+            remote_app_arguments: nil,
+            use_smart_cards: usesSmartCards,
+            emulated_card_certificate: nil,
+            emulated_card_key: nil
         )
     }
 }

@@ -53,6 +53,47 @@ struct LoggingIntegrationTests {
         Self.printDefaultLevelOutput(lines)
     }
 
+    /// Smart cards (docs/DESIGN.md, Smart cards): FreeRDP's smart card code
+    /// names readers and shows what cards sent, at every level up to trace.
+    /// Its lines arrive withheld, with only where they came from.
+    @Test(.enabled(if: TestHost.isTestServer, "Needs the test server's smart card probe"))
+    func noLogLineHoldsAReadersNameOrTheCardsCertificate() throws {
+        let fixture = try #require(SmartCardFixture.shared, "openssl could not make a test card")
+        let capture = LogCapture()
+        RDPLogging.setFreeRDPLevel(.trace)
+        RDPLogging.observeFreeRDP { level, line in capture.append(level, line) }
+        defer {
+            RDPLogging.stopObservingFreeRDP()
+            RDPLogging.setFreeRDPLevel(.warning)
+        }
+        let before = FileClipboardIntegrationTests.serverLog().count
+        let handle = try #require(SessionHandle())
+        var target = TestHost.target()
+        target.usesSmartCards = true
+        target.emulatedSmartCard = fixture.card
+        #expect(handle.connect(to: target) { _ in true } == .connected)
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
+            if SmartCardIntegrationTests.cardLines(after: before).contains("done") { break }
+        }
+        handle.disconnect()
+
+        // The certificate was read, so the card was used.
+        let read = "certificate sha256=\(fixture.fingerprint)"
+        #expect(SmartCardIntegrationTests.cardLines(after: before).contains(read))
+        let lines = capture.all
+        let colonFingerprint = stride(from: 0, to: fixture.fingerprint.count, by: 2).map { offset in
+            let start = fixture.fingerprint.index(fixture.fingerprint.startIndex, offsetBy: offset)
+            return String(fixture.fingerprint[start..<fixture.fingerprint.index(start, offsetBy: 2)])
+        }.joined(separator: ":")
+        let pemLines = (fixture.certificate + fixture.privateKey).split(whereSeparator: \.isNewline)
+            .filter { !$0.hasPrefix("-----") && $0.count > 20 }.map(String.init)
+        let forbidden = ["FreeRDP Emulator", SmartCardFixture.commonName, fixture.fingerprint, colonFingerprint]
+            + pemLines
+        Self.expectNoneContain(forbidden, in: lines)
+        #expect(lines.contains { $0.1.contains("smart card details withheld (") })
+    }
+
     /// Many lines through the observer and then letting it go, on the
     /// cooperative pool's small stack. Each line used to wrap the stored
     /// closure once more, and releasing it overflowed the stack (#96). In

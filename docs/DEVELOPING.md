@@ -114,6 +114,14 @@ and it logs what it receives as lines starting with `vistara-`. The clipboard:
   parts, and a short text that isn't a PDF (`wrote`, `printed`). The patch
   also lets FreeRDP's server take a printer's open answer without its optional
   last byte, which FreeRDP's own printer leaves out.
+- **Smart cards:** when a client announces a smart card device, the server
+  establishes a context, lists the readers, and logs how many there are
+  (`vistara-smartcard readers count=`) and whether the first holds a card
+  (`card present=`). It then connects to that card and reads the certificate
+  of FreeRDP's emulated card, logging its SHA-256 fingerprint (`certificate
+  sha256=`). It never logs a reader's name. RDPKit's tests present the
+  emulated card, made from a certificate and key that macOS's openssl makes
+  for each test run, in place of the Mac's readers.
 - **Copying during a fetch:** after a client offers a file whose name holds
   "copy something else while I fetch", the server copies a new text in the
   middle of that client's next locked fetch of the report
@@ -241,8 +249,11 @@ FreeRDP's own messages appear under the category `FreeRDP`. Before they are
 logged, the hosts, user names, domains, and passwords of your sessions, and
 anything that looks like an IP address, are replaced with `<host>`, `<user>`,
 `<redacted>`, or `<address>`, so the output is meant to be safe to paste into
-a bug report. Read it before you post it anyway. FreeRDP logs warnings and
-errors only; set `WLOG_LEVEL=DEBUG` in the environment for more.
+a bug report. Lines from FreeRDP's smart card code, which can name readers
+and show what a card sent, keep only the file and line they came from
+("smart card details withheld"). Read the output before you post it anyway.
+FreeRDP logs warnings and errors only; set `WLOG_LEVEL=DEBUG` in the
+environment for more.
 
 ## Building FreeRDP
 

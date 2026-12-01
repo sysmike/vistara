@@ -85,6 +85,7 @@ final class SessionHandle {
         // Folders and the printer's folder, valid until connect returns.
         let printFolder = target.printing.flatMap { strdup($0.folder.path) }
         defer { free(printFolder) }
+        let card = EmulatedCardStrings(target.emulatedSmartCard)
         let decider = decideCertificate.map(CertificateDecider.init)
         let messageDecider = decideGatewayMessage.map(GatewayMessageDecider.init)
         let folders = SharedFolderList(target.sharedFolders)
@@ -111,11 +112,12 @@ final class SessionHandle {
         options.shared_folders = folders.pointer.map { UnsafePointer($0) }
         options.shared_folder_count = folders.count
         options.print_folder = printFolder.map { UnsafePointer($0) }
+        card.apply(to: &options)
         options.remote_app_program = strings.programPath.map { UnsafePointer($0) }
         options.remote_app_arguments = strings.programArguments.map { UnsafePointer($0) }
 
         let monitors = target.monitors.map(\.cMonitor)
-        return withExtendedLifetime((decider, messageDecider, folders)) {
+        return withExtendedLifetime((decider, messageDecider, folders, card)) {
             monitors.withUnsafeBufferPointer { monitors in
                 options.monitors = monitors.baseAddress
                 options.monitor_count = monitors.count
@@ -145,6 +147,8 @@ final class SessionHandle {
         var keyboardType: UInt32
         var gateway: GivenGatewaySettings
         var deviceRedirection: Bool
+        var redirectsSmartCards: Bool
+        var emulatesSmartCard: Bool
     }
 
     /// What FreeRDP was told, read back. For tests.
@@ -156,7 +160,8 @@ final class SessionHandle {
             tlsSecurityLevel: given.tls_security_level, remoteConsoleAudio: given.remote_console_audio,
             audioPlayback: given.audio_playback, desktopScaleFactor: given.desktop_scale_factor,
             keyboardLayout: given.keyboard_layout, keyboardType: given.keyboard_type,
-            gateway: GivenGatewaySettings(given), deviceRedirection: given.device_redirection
+            gateway: GivenGatewaySettings(given), deviceRedirection: given.device_redirection,
+            redirectsSmartCards: given.redirect_smart_cards, emulatesSmartCard: given.smart_card_emulation
         )
     }
 
@@ -362,6 +367,24 @@ extension SessionHandle {
             framesDropped: status.frames_dropped, sampleRate: status.sample_rate, channels: status.channels,
             outputsOpened: status.outputs_opened, outputChanges: status.output_changes,
             outputRunning: status.output_running
+        )
+    }
+
+    /// What the smart card device did: counts only.
+    struct SmartCardStatus: Equatable {
+        var offered: Bool
+        var deviceLoaded: Bool
+        var requests: UInt64
+        var readerLists: UInt32
+        var readersListed: UInt32
+    }
+
+    var smartCardStatus: SmartCardStatus {
+        var status = vistara_smart_card_status()
+        vistara_session_read_smart_cards(session, &status)
+        return SmartCardStatus(
+            offered: status.offered, deviceLoaded: status.device_loaded, requests: status.requests,
+            readerLists: status.reader_lists, readersListed: status.readers_listed
         )
     }
 

@@ -86,7 +86,9 @@ without the app.
   Unknown certificates are trusted on first use after the user sees the
   fingerprint; a changed certificate produces a loud warning.
 - Hostnames, usernames, and credentials are redacted from logs at the default
-  level.
+  level. FreeRDP's lines from its smart card code keep only where they came
+  from, at every level; Vistara logs smart card use as counts of requests and
+  readers.
 - The hardened runtime is enabled with no exceptions: no
   `com.apple.security.cs.*` entitlement, which the release workflow checks.
   The App Sandbox is enabled; if a feature cannot work inside it, that becomes

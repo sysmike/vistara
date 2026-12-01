@@ -70,4 +70,24 @@ struct SettingsMappingTests {
     @Test func theDesktopScaleIsPassedOn() throws {
         try #expect(settings { $0.scalePercent = 200 }.desktopScaleFactor == 200)
     }
+
+    @Test func smartCardsAreOfferedOnlyWhenAsked() throws {
+        let without = try settings()
+        #expect(!without.redirectsSmartCards)
+        #expect(!without.deviceRedirection)
+
+        let with = try settings { $0.usesSmartCards = true }
+        #expect(with.redirectsSmartCards)
+        #expect(with.deviceRedirection)
+        #expect(!with.emulatesSmartCard)
+
+        // The emulated card is for tests and needs the choice too.
+        let card = SessionHandle.EmulatedSmartCard(certificate: "certificate", privateKey: "key")
+        try #expect(!settings { $0.emulatedSmartCard = card }.emulatesSmartCard)
+        let emulated = try settings {
+            $0.usesSmartCards = true
+            $0.emulatedSmartCard = card
+        }
+        #expect(emulated.emulatesSmartCard)
+    }
 }

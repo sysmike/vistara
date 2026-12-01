@@ -169,6 +169,16 @@ typedef struct {
     const char *_Nullable remote_app_program;
     /// Passed to the program; NULL or empty for none.
     const char *_Nullable remote_app_arguments;
+    /// Let the remote computer use this Mac's smart cards: every reader and
+    /// the card in it, as they come and go. When false, no smart card device
+    /// is offered. With neither smart cards, a printer, nor shared folders,
+    /// the device redirection channel is not loaded.
+    bool use_smart_cards;
+    /// For tests only: with both set and use_smart_cards, the remote computer
+    /// sees FreeRDP's emulated card, made from this certificate and private
+    /// key (PEM) with the password as its PIN, in place of this Mac's readers.
+    const char *_Nullable emulated_card_certificate;
+    const char *_Nullable emulated_card_key;
 } vistara_connect_options;
 
 typedef enum {
@@ -381,6 +391,23 @@ typedef struct {
 /// Reads what the sound channel did.
 void vistara_session_read_audio(vistara_session *session, vistara_audio_status *status);
 
+/// What the smart card device did. For logs and tests: counts only, never a
+/// reader's name or a card's data.
+typedef struct {
+    /// Whether the connection offered smart cards.
+    bool offered;
+    /// Whether the smart card device is there now.
+    bool device_loaded;
+    /// Requests the remote computer sent to the device.
+    uint64_t requests;
+    /// How many times it listed the readers, and how many the last list had.
+    uint32_t reader_lists;
+    uint32_t readers_listed;
+} vistara_smart_card_status;
+
+/// Reads what the smart card device did.
+void vistara_session_read_smart_cards(vistara_session *session, vistara_smart_card_status *status);
+
 /// Requests the remote computer made to change a read-only shared folder,
 /// which were refused, in all sessions. For tests.
 uint64_t vistara_drive_refused_count(void);
@@ -416,6 +443,9 @@ typedef struct {
     uint32_t gateway_port;
     /// Whether the device redirection channel is used.
     bool device_redirection;
+    /// Whether smart cards are offered, and whether FreeRDP emulates the card.
+    bool redirect_smart_cards;
+    bool smart_card_emulation;
 } vistara_security_settings;
 
 void vistara_session_read_settings(const vistara_session *session, vistara_security_settings *settings);
