@@ -1,6 +1,8 @@
 import CryptoKit
 import Foundation
 
+@testable import RDPKit
+
 /// A card for FreeRDP's emulated smart card: a self-signed RSA certificate,
 /// "Vistara Test Card", and its private key. Made by macOS's own openssl when
 /// the tests first ask, and kept only in memory, so no key is ever checked in.
