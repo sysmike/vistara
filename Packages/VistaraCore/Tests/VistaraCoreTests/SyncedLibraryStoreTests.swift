@@ -143,6 +143,22 @@ struct SyncedLibraryStoreTests {
         #expect(!FileManager.default.fileExists(atPath: macs.file("deleted", connection.id).path))
     }
 
+    @Test func theSmartCardChoiceIsShared() async throws {
+        let macs = try TwoMacs()
+        defer { macs.cleanUp() }
+        var connection = Connection(name: "Build Server", host: "build01")
+        connection.usesSmartCards = true
+        var mine = try await macs.first.save(Library(connections: [connection])).library
+        var theirs = try await macs.second.sync().library
+        #expect(theirs.connections.first?.usesSmartCards == true)
+
+        macs.clock.advance()
+        theirs.connections[0].usesSmartCards = false
+        _ = try await macs.second.save(theirs)
+        mine = try await macs.first.sync().library
+        #expect(mine.connections.first?.usesSmartCards == false)
+    }
+
     @Test func sharedFoldersAndLastUseStayOnEachMac() async throws {
         let macs = try TwoMacs()
         defer { macs.cleanUp() }

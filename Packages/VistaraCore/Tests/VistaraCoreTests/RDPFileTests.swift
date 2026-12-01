@@ -203,3 +203,22 @@ private let sampleText = """
     #expect(RDPFileMapping.file(from: Connection(name: "PC", host: "pc")).text.contains("redirectprinters:i:1"))
     #expect(RDPFileMapping.file(from: off).text.contains("redirectprinters:i:0"))
 }
+
+@Test func smartCardsAreImportedAndExported() throws {
+    // Without the key, as in the sample, smart cards stay off.
+    let sample = try RDPFileMapping.connection(from: RDPFile(text: sampleText), name: "Build Server")
+    #expect(!sample.usesSmartCards)
+    let withCards = try RDPFileMapping.connection(
+        from: RDPFile(text: "full address:s:pc\nredirectsmartcards:i:1\n"), name: "PC"
+    )
+    #expect(withCards.usesSmartCards)
+    #expect(withCards.additionalRDPSettings.isEmpty)
+    let withoutCards = try RDPFileMapping.connection(
+        from: RDPFile(text: "full address:s:pc\nredirectsmartcards:i:0\n"), name: "PC"
+    )
+    #expect(!withoutCards.usesSmartCards)
+
+    #expect(RDPFileMapping.file(from: Connection(name: "PC", host: "pc")).integer("redirectsmartcards") == 0)
+    #expect(RDPFileMapping.file(from: withCards).integer("redirectsmartcards") == 1)
+    #expect(try RDPFileMapping.connection(from: RDPFileMapping.file(from: withCards), name: "PC").usesSmartCards)
+}

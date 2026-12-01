@@ -20,6 +20,7 @@ private func fullyPopulatedLibrary() -> Library {
     connection.sharesClipboard = false
     connection.copiesFiles = true
     connection.printsOnThisMac = false
+    connection.usesSmartCards = true
     connection.audioMode = .off
     connection.sharedFolders = [.init(path: "/Users/alice/Transfer", bookmark: Data([1, 2, 3]), isReadOnly: true)]
     connection.reconnectsAutomatically = false
@@ -61,6 +62,7 @@ private func keys(in value: JSONValue) -> [String] {
     )
     #expect(library.connections == [expected])
     #expect(library.folders.isEmpty)
+    #expect(library.connections.first?.usesSmartCards == false)
 }
 
 @Test func unknownFieldsSurviveLoadAndSave() throws {

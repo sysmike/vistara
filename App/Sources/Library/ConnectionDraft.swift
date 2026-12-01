@@ -28,6 +28,7 @@ struct ConnectionDraft: Equatable {
     /// Kept while Share clipboard is off, but only used with it.
     var copiesFiles = false
     var printsOnThisMac = true
+    var usesSmartCards = false
     var audioMode = Connection.AudioMode.playOnThisMac
     /// The only folders the remote computer sees.
     var sharedFolders: [Connection.SharedFolder] = []
@@ -70,6 +71,7 @@ struct ConnectionDraft: Equatable {
         sharesClipboard = connection.sharesClipboard
         copiesFiles = connection.copiesFiles
         printsOnThisMac = connection.printsOnThisMac
+        usesSmartCards = connection.usesSmartCards
         audioMode = connection.audioMode
         sharedFolders = connection.sharedFolders
         reconnectsAutomatically = connection.reconnectsAutomatically
@@ -200,6 +202,7 @@ struct ConnectionDraft: Equatable {
         connection.sharesClipboard = sharesClipboard
         connection.copiesFiles = copiesFiles
         connection.printsOnThisMac = printsOnThisMac
+        connection.usesSmartCards = usesSmartCards
         connection.audioMode = audioMode
         connection.sharedFolders = sharedFolders
         connection.reconnectsAutomatically = reconnectsAutomatically
