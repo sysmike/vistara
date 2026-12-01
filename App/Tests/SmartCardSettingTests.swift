@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import RDPKitUI
 import Testing
 import VistaraCore
 @testable import Vistara
