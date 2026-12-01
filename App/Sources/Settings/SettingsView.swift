@@ -52,6 +52,7 @@ struct GeneralSettingsView: View {
                 Toggle("Share clipboard", isOn: $defaults.sharesClipboard)
                 CopyFilesToggle(sharesClipboard: defaults.sharesClipboard, copiesFiles: $defaults.copiesFiles)
                 Toggle("Print on this Mac", isOn: $defaults.printsOnThisMac)
+                Toggle("Use smart cards", isOn: $defaults.usesSmartCards)
                 Picker("Sound", selection: $defaults.audioMode) {
                     Text("Play on This Mac").tag(Connection.AudioMode.playOnThisMac)
                     Text("Play on Remote Computer").tag(Connection.AudioMode.playOnRemote)

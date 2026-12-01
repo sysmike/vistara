@@ -122,7 +122,7 @@ struct ScreenshotTests {
     func settingsGeneral(dark: Bool) async throws {
         let name = dark ? "settings-general-dark" : "settings-general"
         let bytes = try await Screenshots.write(
-            GeneralSettingsView(), size: NSSize(width: 520, height: 560), name: name, dark: dark
+            GeneralSettingsView(), size: NSSize(width: 520, height: 600), name: name, dark: dark
         )
         #expect(bytes > 0)
     }

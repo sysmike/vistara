@@ -67,6 +67,7 @@ struct SessionTarget: Equatable, Sendable {
         )
         configuration.gateway = gateway.map(Self.rdpGateway)
         configuration.program = program.map { RDPProgram(path: $0.path, arguments: $0.arguments) }
+        configuration.usesSmartCards = usesSmartCards
         return configuration
     }
 

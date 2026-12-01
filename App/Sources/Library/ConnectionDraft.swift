@@ -156,6 +156,16 @@ struct ConnectionDraft: Equatable {
     }
 
     /// One line under a choice that makes the connection less safe.
+    /// Said beneath Use smart cards while NLA is required (docs/DESIGN.md,
+    /// Smart cards): signing in with a card through NLA needs Kerberos,
+    /// which Vistara does not carry.
+    var smartCardNote: String? {
+        usesSmartCards && requiresNLA
+            ? "Cards work in the session. To sign in to the computer with a card, "
+                + "turn off Network Level Authentication."
+            : nil
+    }
+
     var nlaWarning: String? {
         requiresNLA ? nil : "The computer will show its sign-in screen to anyone before checking who they are."
     }
