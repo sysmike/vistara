@@ -6,6 +6,7 @@
 #include "monitors.h"
 #include "probe.h"
 #include "remote_app.h"
+#include "smartcard.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -113,6 +114,10 @@ struct vistara_session {
     // What the remote computer prints, and the id its printer device carries.
     vistara_print_spool *print_spool;
     uint32_t printer_id;
+    // Whether the remote computer is offered this Mac's smart cards, and
+    // what its smart card device did.
+    bool use_smart_cards;
+    vistara_smart_card_stats smart_cards;
     // A size asked for that has not been sent yet: the channel comes up a few
     // round trips after connecting, and a request made before that must not
     // be lost. Session thread only.
@@ -155,9 +160,20 @@ static vistara_log_sink log_sink = NULL;
 
 static BOOL log_message(const wLogMessage *message) {
     vistara_log_sink sink = log_sink;
-    if (sink && message && message->TextString) {
-        sink(message->Level, message->FunctionName ? message->FunctionName : "", message->TextString);
+    if (!sink || !message || !message->TextString) {
+        return TRUE;
     }
+    // FreeRDP's smart card code names readers and shows what cards sent:
+    // only where the line came from is kept (docs/DESIGN.md, Smart cards).
+    if (vistara_smartcard_log_source(message->FileName)) {
+        const char *name = strrchr(message->FileName, '/');
+        char text[160];
+        (void)snprintf(text, sizeof(text), "smart card details withheld (%s:%lu)",
+                       name ? name + 1 : message->FileName, (unsigned long)message->LineNumber);
+        sink(message->Level, message->FunctionName ? message->FunctionName : "", text);
+        return TRUE;
+    }
+    sink(message->Level, message->FunctionName ? message->FunctionName : "", message->TextString);
     return TRUE;
 }
 
@@ -834,7 +850,7 @@ static BOOL load_static_channel(rdpContext *context, const char *name, void *dat
 }
 
 /// Finds channels and their parts: the shim's own sound output, shared
-/// folders, and printer, and everything else among the channels compiled
+/// folders, printer, and smart cards, and everything else among the channels compiled
 /// into libfreerdp-client.
 static PVIRTUALCHANNELENTRY load_addin_entry(LPCSTR name, LPCSTR subsystem, LPCSTR type, DWORD flags) {
     if (name && subsystem && strcmp(name, "printer") == 0 &&
@@ -847,6 +863,10 @@ static PVIRTUALCHANNELENTRY load_addin_entry(LPCSTR name, LPCSTR subsystem, LPCS
     }
     if (name && type && strcmp(name, VISTARA_DRIVE_SERVICE_NAME) == 0 && strcmp(type, "DeviceServiceEntry") == 0) {
         return WINPR_FUNC_PTR_CAST(&vistara_drive_service_entry, PVIRTUALCHANNELENTRY);
+    }
+    if (name && type && strcmp(name, VISTARA_SMARTCARD_SERVICE_NAME) == 0 &&
+        strcmp(type, "DeviceServiceEntry") == 0) {
+        return WINPR_FUNC_PTR_CAST(&vistara_smartcard_service_entry, PVIRTUALCHANNELENTRY);
     }
     return freerdp_channels_load_static_addin_entry(name, subsystem, type, flags);
 }
@@ -945,9 +965,48 @@ static bool add_printer(vistara_session *session, rdpSettings *settings, const v
            freerdp_settings_set_bool(settings, FreeRDP_RedirectPrinters, TRUE);
 }
 
-/// Whether the device redirection channel is loaded: for shared folders or the printer.
+/// Offers the remote computer a smart card device, through which it sees
+/// every reader of this Mac and the card in each, as they come and go. For
+/// tests, FreeRDP's emulated card stands in for the readers.
+static bool add_smart_cards(vistara_session *session, rdpSettings *settings, const vistara_connect_options *options) {
+    session->use_smart_cards = options->use_smart_cards;
+    if (!options->use_smart_cards) {
+        return true;
+    }
+    // No name: a name would limit the readers to the one it names.
+    RDPDR_DEVICE *device = freerdp_device_new(RDPDR_DTYP_SMARTCARD, 0, NULL);
+    if (!device || !freerdp_device_collection_add(settings, device)) {
+        freerdp_device_free(device);
+        return false;
+    }
+    if (!freerdp_settings_set_bool(settings, FreeRDP_RedirectSmartCards, TRUE)) {
+        return false;
+    }
+    if (!options->emulated_card_certificate || !options->emulated_card_key) {
+        return true;
+    }
+    return freerdp_settings_set_bool(settings, FreeRDP_SmartcardEmulation, TRUE) &&
+           freerdp_settings_set_string(settings, FreeRDP_SmartcardCertificate, options->emulated_card_certificate) &&
+           freerdp_settings_set_string(settings, FreeRDP_SmartcardPrivateKey, options->emulated_card_key);
+}
+
+vistara_smart_card_stats *vistara_smart_card_stats_for(rdpContext *context) {
+    return context ? &session_of(context)->smart_cards : NULL;
+}
+
+void vistara_session_read_smart_cards(vistara_session *session, vistara_smart_card_status *status) {
+    const vistara_smart_card_stats *stats = &session->smart_cards;
+    status->offered = session->use_smart_cards;
+    status->device_loaded = atomic_load(&stats->device_loaded);
+    status->requests = atomic_load(&stats->requests);
+    status->reader_lists = (uint32_t)atomic_load(&stats->reader_lists);
+    status->readers_listed = (uint32_t)atomic_load(&stats->readers_listed);
+}
+
+/// Whether the device redirection channel is loaded: for shared folders, the
+/// printer, or smart cards.
 static bool uses_device_redirection(const vistara_session *session) {
-    return session->shared_folder_count > 0 || session->print_spool != NULL;
+    return session->shared_folder_count > 0 || session->print_spool != NULL || session->use_smart_cards;
 }
 
 bool vistara_session_take_printed(vistara_session *session, vistara_printed_document **documents, size_t *count) {
@@ -989,7 +1048,8 @@ static BOOL load_channels(freerdp *instance) {
     if (session_of(context)->play_audio_here && !load_audio_channel(context)) {
         return FALSE;
     }
-    // Device redirection only for shared folders and the printer, and with only them.
+    // Device redirection only for shared folders, the printer, and smart
+    // cards, and with only them.
     if (uses_device_redirection(session_of(context)) &&
         !load_static_channel(context, RDPDR_SVC_CHANNEL_NAME, context->settings)) {
         return FALSE;
@@ -1343,6 +1403,8 @@ void vistara_session_read_settings(const vistara_session *session, vistara_secur
     out->gateway_same_credentials = freerdp_settings_get_bool(settings, FreeRDP_GatewayUseSameCredentials);
     out->gateway_port = freerdp_settings_get_uint32(settings, FreeRDP_GatewayPort);
     out->device_redirection = freerdp_settings_get_bool(settings, FreeRDP_DeviceRedirection);
+    out->redirect_smart_cards = freerdp_settings_get_bool(settings, FreeRDP_RedirectSmartCards);
+    out->smart_card_emulation = freerdp_settings_get_bool(settings, FreeRDP_SmartcardEmulation);
 }
 
 static uint32_t clipboard_features(const vistara_connect_options *options) {
@@ -1457,6 +1519,7 @@ vistara_connect_result vistara_session_connect(vistara_session *session,
         !vistara_apply_monitors(session->instance->context->settings, options->monitors, options->monitor_count) ||
         !add_shared_folders(session, session->instance->context->settings, options) ||
         !add_printer(session, session->instance->context->settings, options) ||
+        !add_smart_cards(session, session->instance->context->settings, options) ||
         !freerdp_settings_set_bool(session->instance->context->settings, FreeRDP_DeviceRedirection,
                                    uses_device_redirection(session))) {
         return VISTARA_CONNECT_FAILED;

@@ -174,16 +174,22 @@ install_name_tool -id @rpath/libssl.3.dylib \
 log "FreeRDP $FREERDP_VERSION ($ARCH)"
 fetch "$FREERDP_URL" "$FREERDP_SHA256" "$WORK/src/freerdp"
 
-# Channels Vistara does not use in version 1. Fewer parsers of untrusted
-# server data means less attack surface. Kept: cliprdr, disp, drdynvc, drive,
-# printer, rdpdr, rdpgfx, rdpsnd, and the small input and graphics helpers.
-DISABLED_CHANNELS=(AUDIN LOCATION PARALLEL RDP2TCP RDPEAR RDPECAM REMDESK SERIAL SMARTCARD SSHAGENT TSMF URBDRC)
+# Channels Vistara does not use. Fewer parsers of untrusted server data means
+# less attack surface. Kept: cliprdr, disp, drdynvc, drive, printer, rdpdr,
+# rdpgfx, rdpsnd, smartcard, and the small input and graphics helpers.
+DISABLED_CHANNELS=(AUDIN LOCATION PARALLEL RDP2TCP RDPEAR RDPECAM REMDESK SERIAL SSHAGENT TSMF URBDRC)
 CHANNEL_FLAGS=()
 for channel in "${DISABLED_CHANNELS[@]}"; do CHANNEL_FLAGS+=("-DCHANNEL_$channel=OFF"); done
 # The printer channel's client is off by default without CUPS. Vistara gives
 # it a printer backend of its own (Packages/RDPKit/Sources/CFreeRDP/printer.c),
 # so CUPS stays off: no Mac printer is reached through it.
 CHANNEL_FLAGS+=("-DCHANNEL_PRINTER_CLIENT=ON")
+# Smart cards (docs/DESIGN.md, Smart cards): the channel reaches the Mac's
+# readers through WinPR's PC/SC layer, which opens macOS's PC/SC framework
+# when a session first asks, so nothing is linked for it. FreeRDP's emulated
+# card stays built: RDPKit's tests present it in place of a reader, and the
+# app never asks for it.
+CHANNEL_FLAGS+=("-DWITH_SMARTCARD_PCSC=ON" "-DWITH_SMARTCARD_EMULATE=ON")
 
 # FreeRDP picks its target from CMAKE_SYSTEM_PROCESSOR, which is the host's
 # unless cross compiling: building x86_64 on Apple silicon must say so.
@@ -320,6 +326,13 @@ grep -F "WITH_VERBOSE_WINPR_ASSERT=OFF" "$PREFIX/include/freerdp3/freerdp/buildf
 for name in freerdp3 winpr3; do
   nm -u "$PREFIX/lib/lib$name.a" 2>/dev/null | grep "___assert_rtn" >/dev/null ||
     { echo "lib$name: asserts are compiled out" >&2; status=1; }
+done
+# The smart card channel, WinPR's PC/SC layer, and the emulated card for tests.
+for check in "freerdp-client3 smartcard_DeviceServiceEntry" "winpr3 PCSC_GetSCardApiFunctionTable" \
+  "freerdp3 Emulate_New"; do
+  read -r name symbol <<<"$check"
+  nm "$PREFIX/lib/lib$name.a" 2>/dev/null | grep -F "$symbol" >/dev/null ||
+    { echo "lib$name lacks $symbol" >&2; status=1; }
 done
 [[ $status -eq 0 ]] || die "verification failed"
 

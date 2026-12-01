@@ -81,6 +81,10 @@ public struct RDPSessionConfiguration: Sendable, Equatable {
     public var gateway: RDPGateway?
     /// The printer to offer the remote computer, or nil for none.
     public var printing: RDPPrinting?
+    /// Lets the remote computer use this Mac's smart cards: every reader and
+    /// the card in it, as they come and go (docs/DESIGN.md, Smart cards). Off:
+    /// no smart card device is offered.
+    public var usesSmartCards = false
     /// A program to open in place of the desktop (RemoteApp), or nil for the
     /// desktop. Its windows arrive on `RDPSession.remoteWindows`.
     public var program: RDPProgram?

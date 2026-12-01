@@ -8,8 +8,10 @@
 # timer that pushes pending updates, so clients receive a predictable picture.
 # The same timer sends a steady tone, and the patch adds a clipboard that
 # offers text and files and fetches the files a client offers, a printer
-# client documents, and a RemoteApp host whose programs open known windows,
-# and logs the input, clipboard data, and RemoteApp orders it receives.
+# client documents, a RemoteApp host whose programs open known windows, and a
+# smart card probe that lists a client's readers and reads the certificate of
+# FreeRDP's emulated card, and logs the input, clipboard data, RemoteApp
+# orders, and smart card results it receives.
 #
 # The build also has FreeRDP's minimal client, sfreerdp, which checks the test
 # gateway with a client that is not Vistara (scripts/check-test-gateway.sh).
@@ -117,6 +119,7 @@ cmake -S "$WORK/src" -B "$WORK/obj" ${GENERATOR[@]+"${GENERATOR[@]}"} \
   -DWITH_INTERNAL_MD5=ON \
   -DWITH_INTERNAL_RC4=ON \
   -DCHANNEL_URBDRC=OFF \
+  -DWITH_SMARTCARD_EMULATE=ON \
   "${CLIENT_CHANNEL_FLAGS[@]}"
 cmake --build "$WORK/obj" --parallel "$(sysctl -n hw.ncpu)"
 cmake --install "$WORK/obj"

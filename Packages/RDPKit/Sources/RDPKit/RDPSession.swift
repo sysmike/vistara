@@ -198,26 +198,7 @@ public final class RDPSession: Sendable {
     ) -> RDPDisconnectReason {
         continuation.yield(.connecting)
         let target = SessionHandle.Target(
-            host: configuration.host,
-            port: configuration.port,
-            username: credentials.username,
-            domain: credentials.domain,
-            password: credentials.password,
-            width: configuration.desktopWidth,
-            height: configuration.desktopHeight,
-            scalePercent: configuration.scalePercent,
-            requiresNLA: configuration.requiresNLA,
-            audio: configuration.audio,
-            sharesClipboard: configuration.sharesClipboard,
-            copiesFiles: configuration.copiesFiles,
-            printing: configuration.printing,
-            sharedFolders: configuration.sharedFolders,
-            keyboard: configuration.keyboard,
-            monitors: configuration.monitors,
-            gateway: configuration.gateway.map {
-                SessionHandle.Gateway(host: $0.host, port: $0.port, credentials: gatewayCredentials)
-            },
-            program: configuration.program
+            configuration, credentials: credentials, gatewayCredentials: gatewayCredentials
         )
         let delegate = delegate
 
@@ -241,7 +222,26 @@ public final class RDPSession: Sendable {
         }
 
         continuation.yield(.connected(width: handle.framebufferWidth, height: handle.framebufferHeight))
-        return run(handle)
+        if configuration.usesSmartCards { Self.log.notice("Smart cards offered to the remote computer") }
+        let reason = run(handle)
+        logSmartCardUse(handle)
+        return reason
+    }
+
+    /// What the remote computer did with the smart cards, in counts: never a
+    /// reader's name or what a card sent (docs/DESIGN.md, Smart cards).
+    private func logSmartCardUse(_ handle: SessionHandle) {
+        let status = handle.smartCardStatus
+        guard status.offered else { return }
+        let requests = status.requests
+        let lists = status.readerLists
+        let readers = status.readersListed
+        Self.log.notice(
+            """
+            Smart cards: \(requests, privacy: .public) requests; \(lists, privacy: .public) reader lists, \
+            the last with \(readers, privacy: .public) readers
+            """
+        )
     }
 
     /// Exchanges input, pictures, and the clipboard until the session ends.
