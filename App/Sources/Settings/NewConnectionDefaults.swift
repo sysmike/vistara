@@ -15,6 +15,7 @@ struct NewConnectionDefaults: Codable, Equatable {
     var sharesClipboard = true
     var copiesFiles = false
     var printsOnThisMac = true
+    var usesSmartCards = false
     var audioMode = Connection.AudioMode.playOnThisMac
     var reconnectsAutomatically = true
     var requiresNLA = true
@@ -33,6 +34,7 @@ struct NewConnectionDefaults: Codable, Equatable {
         sharesClipboard = try values.decodeIfPresent(Bool.self, forKey: .sharesClipboard) ?? sharesClipboard
         copiesFiles = try values.decodeIfPresent(Bool.self, forKey: .copiesFiles) ?? copiesFiles
         printsOnThisMac = try values.decodeIfPresent(Bool.self, forKey: .printsOnThisMac) ?? printsOnThisMac
+        usesSmartCards = try values.decodeIfPresent(Bool.self, forKey: .usesSmartCards) ?? usesSmartCards
         audioMode = try values.decodeIfPresent(Connection.AudioMode.self, forKey: .audioMode) ?? audioMode
         reconnectsAutomatically =
             try values.decodeIfPresent(Bool.self, forKey: .reconnectsAutomatically) ?? reconnectsAutomatically
@@ -66,6 +68,7 @@ extension ConnectionDraft {
         sharesClipboard = defaults.sharesClipboard
         copiesFiles = defaults.copiesFiles
         printsOnThisMac = defaults.printsOnThisMac
+        usesSmartCards = defaults.usesSmartCards
         audioMode = defaults.audioMode
         reconnectsAutomatically = defaults.reconnectsAutomatically
         requiresNLA = defaults.requiresNLA

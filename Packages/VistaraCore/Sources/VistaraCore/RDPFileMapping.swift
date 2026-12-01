@@ -12,7 +12,7 @@ public enum RDPFileMapping {
     static let mappedKeys: Set<String> = Set([
         "full address", "server port", "username", "domain",
         "desktopwidth", "desktopheight", "smart sizing", "dynamic resolution", "desktopscalefactor", "use multimon",
-        "redirectclipboard", "redirectprinters", "audiomode", "autoreconnection enabled",
+        "redirectclipboard", "redirectprinters", "redirectsmartcards", "audiomode", "autoreconnection enabled",
         "enablecredsspsupport", "authentication level"
     ]).union(gatewayKeys).union(programKeys)
 
@@ -54,6 +54,7 @@ public enum RDPFileMapping {
     private static func applyDeviceAndSecuritySettings(of file: RDPFile, to connection: inout Connection) {
         if let clipboard = file.integer("redirectclipboard") { connection.sharesClipboard = clipboard != 0 }
         if let printers = file.integer("redirectprinters") { connection.printsOnThisMac = printers != 0 }
+        if let cards = file.integer("redirectsmartcards") { connection.usesSmartCards = cards != 0 }
         switch file.integer("audiomode") {
         case 1: connection.audioMode = .playOnRemote
         case 2: connection.audioMode = .off
@@ -92,6 +93,7 @@ public enum RDPFileMapping {
 
         add("redirectclipboard", flag(connection.sharesClipboard))
         add("redirectprinters", flag(connection.printsOnThisMac))
+        add("redirectsmartcards", flag(connection.usesSmartCards))
         switch connection.audioMode {
         case .playOnThisMac: add("audiomode", .integer(0))
         case .playOnRemote: add("audiomode", .integer(1))

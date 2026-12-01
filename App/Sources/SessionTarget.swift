@@ -29,6 +29,9 @@ struct SessionTarget: Equatable, Sendable {
     var copiesFiles = false
     /// The remote computer gets the printer "Vistara" (docs/DESIGN.md, Printing).
     var printsOnThisMac = true
+    /// The remote computer can use the Mac's smart cards (docs/DESIGN.md,
+    /// Smart cards).
+    var usesSmartCards = false
     var reconnectsAutomatically = true
     /// Opened for each session by SharedFolderAccess.
     var sharedFolders: [Connection.SharedFolder] = []
@@ -151,6 +154,7 @@ extension SessionTarget {
         sharesClipboard = connection.sharesClipboard
         copiesFiles = connection.copiesFiles
         printsOnThisMac = connection.printsOnThisMac
+        usesSmartCards = connection.usesSmartCards
         reconnectsAutomatically = connection.reconnectsAutomatically
         sharedFolders = connection.sharedFolders
     }
