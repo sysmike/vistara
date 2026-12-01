@@ -208,17 +208,17 @@ private let sampleText = """
     // Without the key, as in the sample, smart cards stay off.
     let sample = try RDPFileMapping.connection(from: RDPFile(text: sampleText), name: "Build Server")
     #expect(!sample.usesSmartCards)
-    let on = try RDPFileMapping.connection(
+    let withCards = try RDPFileMapping.connection(
         from: RDPFile(text: "full address:s:pc\nredirectsmartcards:i:1\n"), name: "PC"
     )
-    #expect(on.usesSmartCards)
-    #expect(on.additionalRDPSettings.isEmpty)
-    let off = try RDPFileMapping.connection(
+    #expect(withCards.usesSmartCards)
+    #expect(withCards.additionalRDPSettings.isEmpty)
+    let withoutCards = try RDPFileMapping.connection(
         from: RDPFile(text: "full address:s:pc\nredirectsmartcards:i:0\n"), name: "PC"
     )
-    #expect(!off.usesSmartCards)
+    #expect(!withoutCards.usesSmartCards)
 
     #expect(RDPFileMapping.file(from: Connection(name: "PC", host: "pc")).integer("redirectsmartcards") == 0)
-    #expect(RDPFileMapping.file(from: on).integer("redirectsmartcards") == 1)
-    #expect(try RDPFileMapping.connection(from: RDPFileMapping.file(from: on), name: "PC").usesSmartCards)
+    #expect(RDPFileMapping.file(from: withCards).integer("redirectsmartcards") == 1)
+    #expect(try RDPFileMapping.connection(from: RDPFileMapping.file(from: withCards), name: "PC").usesSmartCards)
 }
