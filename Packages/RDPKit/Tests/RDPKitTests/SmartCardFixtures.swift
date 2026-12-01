@@ -38,7 +38,7 @@ struct SmartCardFixture {
         openssl.executableURL = URL(fileURLWithPath: "/usr/bin/openssl")
         openssl.arguments = [
             "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "30", "-subj",
-            "/O=Vistara Tests/CN=\(commonName)", "-keyout", key.path, "-out", certificate.path,
+            "/O=Vistara Tests/CN=\(commonName)", "-keyout", key.path, "-out", certificate.path
         ]
         openssl.standardOutput = FileHandle.nullDevice
         openssl.standardError = FileHandle.nullDevice
