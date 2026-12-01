@@ -29,6 +29,26 @@ struct EntitlementsTests {
         #expect(entitlement("com.apple.security.print") as? Bool == true)
     }
 
+    /// The remote computer reaches the Mac's smart card readers through
+    /// macOS's smart card service (docs/DESIGN.md, Smart cards).
+    @Test
+    func theAppMayUseSmartCards() {
+        #expect(entitlement("com.apple.security.smartcard") as? Bool == true)
+    }
+
+    /// Nothing beyond what the features above need: no USB, Bluetooth,
+    /// camera, or other device, and no exception to the hardened runtime.
+    @Test
+    func noOtherDevicesOrExceptions() {
+        for name in [
+            "com.apple.security.device.usb", "com.apple.security.device.bluetooth",
+            "com.apple.security.device.camera", "com.apple.security.device.serial",
+            "com.apple.security.cs.disable-library-validation", "com.apple.security.cs.allow-jit"
+        ] {
+            #expect(entitlement(name) == nil, "\(name)")
+        }
+    }
+
     /// Sound from the remote computer plays through the output only.
     @Test
     func theMicrophoneIsNeverAskedFor() {

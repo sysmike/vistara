@@ -9,7 +9,7 @@ the short version.
 - [Opening a program instead of the desktop](#opening-a-program-instead-of-the-desktop)
 - [The session window](#the-session-window)
 - [Keyboard](#keyboard)
-- [Clipboard, printing, sound, and shared folders](#clipboard-printing-sound-and-shared-folders)
+- [Clipboard, printing, smart cards, sound, and shared folders](#clipboard-printing-smart-cards-sound-and-shared-folders)
 - [When the connection drops](#when-the-connection-drops)
 - [Importing and exporting .rdp files](#importing-and-exporting-rdp-files)
 - [Your connections on several Macs](#your-connections-on-several-macs)
@@ -65,7 +65,8 @@ Settings > General.
   *Displays: All Displays* spreads the remote desktop across every display of
   your Mac; see below.
 - **Devices and Audio**: whether to share the clipboard and copy files
-  through it, whether to print on this Mac, and where sound plays.
+  through it, whether to print on this Mac, whether the remote computer may
+  use your smart cards, and where sound plays.
 - **Shared Folders**: Mac folders the remote computer may use. See below.
 - **Security**: whether to reconnect when the connection drops, whether to
   require Network Level Authentication, and how to treat certificates. A
@@ -306,7 +307,7 @@ Windows Key, or turn on *Use Right Command as the Windows key* in Settings >
 Keyboard. Right Command then works as the Windows key, so Right Command-R
 opens Run; Left Command stays with the Mac.
 
-## Clipboard, printing, sound, and shared folders
+## Clipboard, printing, smart cards, sound, and shared folders
 
 All of these are set per connection in the editor.
 
@@ -359,6 +360,28 @@ bounces once.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/print-panel-dark.png">
   <img alt="The print panel on a session window, with a document from the remote computer" src="images/print-panel.png" width="560">
+</picture>
+
+**Smart cards.** With *Use smart cards* on, the remote computer can use the
+smart cards in your Mac's readers: to sign in to a program, sign a document,
+or anything else a card does there. It sees every reader and the card in
+each, and readers and cards as you plug them in or take them out during the
+session. *Use smart cards* is off unless you turn it on, because while a card
+is in a reader, it can sign for whoever uses the session.
+
+- Type a card's PIN where the remote computer asks for it, on its screen.
+  Vistara never asks for a PIN, sees one, or keeps one, and a card's keys
+  never leave it.
+- To sign in to the computer with a card, turn off *Require Network Level
+  Authentication*: the card then works on Windows' own sign-in screen. With
+  it on, the card works in the session, and the editor says so beneath the
+  choice.
+- Cards are reached through macOS's own smart card support, so any card your
+  Mac can use works. Vistara installs no driver.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/editor-smart-cards-dark.png">
+  <img alt="Use smart cards in the editor, with the note about signing in" src="images/editor-smart-cards.png" width="480">
 </picture>
 
 **Sound.** *Play on This Mac* plays the remote computer's sound through your
@@ -472,9 +495,11 @@ settings; it has no settings of its own for them.
   default. Turning NLA off for an older computer is a per-connection choice,
   explained in the editor.
 - **Your Mac** shares only what a connection allows: the clipboard while the
-  session window is in front (files only with *Copy files*), sound, and the
-  folders you chose. A printed document only comes to your Mac; nothing is
-  printed until you choose to in the print panel.
+  session window is in front (files only with *Copy files*), sound, the
+  folders you chose, and your smart cards only with *Use smart cards*. A
+  printed document only comes to your Mac; nothing is printed until you
+  choose to in the print panel. Logs count smart card requests and readers,
+  and never name a reader or show a card's data or PIN.
 - Vistara runs in the **App Sandbox** with the hardened runtime. It contacts
   only the computers you connect to; Help opens this guide in your browser.
 
@@ -486,7 +511,9 @@ the architecture document.
 Vistara is new. It does not yet support:
 
 - using only some of your displays (All Displays uses every one);
-- smart cards or USB devices;
+- USB devices;
+- signing in with a smart card while Network Level Authentication is on, or
+  through a Remote Desktop Gateway (a card works in the session either way);
 - subscribing to a workspace or RD Web Access feed (import a program's
   `.rdp` file instead), or icons in the notification area;
 - choosing which of your Mac's printers the remote computer sees (it sees

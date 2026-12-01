@@ -173,6 +173,13 @@ struct ConnectionEditor: View {
             Toggle("Share clipboard", isOn: $draft.sharesClipboard)
             CopyFilesToggle(sharesClipboard: draft.sharesClipboard, copiesFiles: $draft.copiesFiles)
             Toggle("Print on this Mac", isOn: $draft.printsOnThisMac)
+            Toggle("Use smart cards", isOn: $draft.usesSmartCards)
+            if let note = draft.smartCardNote {
+                Text(note)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Picker("Sound", selection: $draft.audioMode) {
                 Text("Play on This Mac").tag(Connection.AudioMode.playOnThisMac)
                 Text("Play on Remote Computer").tag(Connection.AudioMode.playOnRemote)
