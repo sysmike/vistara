@@ -188,7 +188,7 @@ typedef enum {
     VISTARA_CONNECT_AUTHENTICATION_FAILED = 2,
     /// vistara_session_abort() was called.
     VISTARA_CONNECT_CANCELLED = 3,
-    /// Anything else; see vistara_session_last_error_name().
+    /// Anything else; see vistara_session_last_error_code().
     VISTARA_CONNECT_FAILED = 4,
 } vistara_connect_result;
 
@@ -454,10 +454,6 @@ void vistara_session_read_settings(const vistara_session *session, vistara_secur
 /// certificate but the gateway's was seen. What went wrong was then the
 /// gateway's.
 bool vistara_session_failed_at_gateway(const vistara_session *session);
-
-/// FreeRDP's name for the last error, for example
-/// "FREERDP_ERROR_AUTHENTICATION_FAILED". Static storage.
-const char *vistara_session_last_error_name(const vistara_session *session);
 
 /// FreeRDP's code for the last error: the class in the upper 16 bits (1 for
 /// errors the server reported, 2 for connection errors), the error below.

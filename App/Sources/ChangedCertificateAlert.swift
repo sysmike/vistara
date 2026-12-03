@@ -10,7 +10,6 @@ import RDPKit
 /// removed in Settings.
 @MainActor
 enum ChangedCertificateAlert {
-    static let cancelResponse = NSApplication.ModalResponse.alertFirstButtonReturn
     static let connectResponse = NSApplication.ModalResponse.alertSecondButtonReturn
 
     static func make(certificate: RDPCertificate, name: String) -> NSAlert {
