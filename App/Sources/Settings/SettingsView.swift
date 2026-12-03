@@ -86,9 +86,10 @@ struct GeneralSettingsView: View {
 
 /// Settings > Keyboard: which Mac shortcuts reach the remote computer.
 struct KeyboardSettingsView: View {
+    static let translatesEditingShortcutsKey = "TranslateEditingShortcuts"
     static let rightCommandKey = "RightCommandIsWindowsKey"
 
-    @AppStorage("TranslateEditingShortcuts") private var translatesEditingShortcuts = true
+    @AppStorage(Self.translatesEditingShortcutsKey) private var translatesEditingShortcuts = true
     @AppStorage(Self.rightCommandKey) private var rightCommandIsWindowsKey = false
 
     var body: some View {

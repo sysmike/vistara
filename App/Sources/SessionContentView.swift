@@ -7,7 +7,7 @@ import SwiftUI
 struct SessionContentView: View {
     let model: SessionModel
     /// Settings > Keyboard.
-    @AppStorage("TranslateEditingShortcuts") private var translatesEditingShortcuts = true
+    @AppStorage(KeyboardSettingsView.translatesEditingShortcutsKey) private var translatesEditingShortcuts = true
     @AppStorage(KeyboardSettingsView.rightCommandKey) private var rightCommandIsWindowsKey = false
 
     var body: some View {
