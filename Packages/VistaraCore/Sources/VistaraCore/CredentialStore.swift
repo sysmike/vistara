@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Security
 
 /// A user name and password as kept for one connection.
@@ -133,24 +134,23 @@ public struct KeychainCredentialStore: CredentialStore {
 
 /// Keeps credentials for the life of the process only. For tests and previews.
 public final class InMemoryCredentialStore: CredentialStore {
-    private let items = NSLock()
-    private nonisolated(unsafe) var storage: [String: StoredCredentials] = [:]
+    private let storage = OSAllocatedUnfairLock<[String: StoredCredentials]>(initialState: [:])
 
     public init() {}
 
     public func credentials(for key: String) throws -> StoredCredentials? {
-        items.withLock { storage[key] }
+        storage.withLock { $0[key] }
     }
 
     public func save(_ credentials: StoredCredentials, for key: String, label: String) throws {
-        items.withLock { storage[key] = credentials }
+        storage.withLock { $0[key] = credentials }
     }
 
     public func remove(for key: String) throws {
-        items.withLock { storage[key] = nil }
+        storage.withLock { $0[key] = nil }
     }
 
     public func keys() throws -> [String] {
-        items.withLock { Array(storage.keys) }
+        storage.withLock { Array($0.keys) }
     }
 }

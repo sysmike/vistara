@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A certificate the user chose to always trust for one computer. Only its
 /// fingerprint is kept, never the certificate.
@@ -75,8 +76,7 @@ public final class CertificateTrustStore: Sendable {
     }
 
     private let directory: URL
-    private let lock = NSLock()
-    private nonisolated(unsafe) var state = State()
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     public init(directory: URL) {
         self.directory = directory
@@ -86,23 +86,16 @@ public final class CertificateTrustStore: Sendable {
 
     /// Where an unreadable file was moved to when the store was first read.
     public var corruptFileBackup: URL? {
-        lock.withLock {
-            loadIfNeeded()
-            return state.corruptFileBackup
-        }
+        loaded { $0.corruptFileBackup }
     }
 
     /// Everything trusted, ordered by host and port.
     public var certificates: [TrustedCertificate] {
-        lock.withLock {
-            loadIfNeeded()
-            return state.certificates.values.sorted { ($0.host, $0.port) < ($1.host, $1.port) }
-        }
+        loaded { $0.certificates.values.sorted { ($0.host, $0.port) < ($1.host, $1.port) } }
     }
 
     public func trust(forHost host: String, port: UInt16, fingerprint: String) -> CertificateTrust {
-        lock.withLock {
-            loadIfNeeded()
+        loaded { state in
             guard let known = state.certificates[Self.key(host, port)] else { return .unknown }
             return known.fingerprint == Self.normalized(fingerprint)
                 ? .trusted : .changed(previousFingerprint: known.fingerprint)
@@ -114,8 +107,7 @@ public final class CertificateTrustStore: Sendable {
     public func add(
         host: String, port: UInt16, fingerprint: String, isGateway: Bool = false, date: Date = Date()
     ) throws {
-        try lock.withLock {
-            loadIfNeeded()
+        try loaded { state in
             if let found = state.newerSchema { throw StoreError.newerSchema(found: found) }
             var certificates = state.certificates
             certificates[Self.key(host, port)] = TrustedCertificate(
@@ -129,8 +121,7 @@ public final class CertificateTrustStore: Sendable {
 
     /// Forgets the computer's certificate. The next connection asks again.
     public func remove(host: String, port: UInt16) throws {
-        try lock.withLock {
-            loadIfNeeded()
+        try loaded { state in
             if let found = state.newerSchema { throw StoreError.newerSchema(found: found) }
             var certificates = state.certificates
             guard certificates.removeValue(forKey: Self.key(host, port)) != nil else { return }
@@ -149,8 +140,16 @@ public final class CertificateTrustStore: Sendable {
         fingerprint.lowercased().filter { !$0.isWhitespace }
     }
 
-    /// Call with the lock held.
-    private func loadIfNeeded() {
+    /// Runs `body` with the lock held, on the state read from the file the
+    /// first time.
+    private func loaded<Result: Sendable>(_ body: @Sendable (inout State) throws -> Result) rethrows -> Result {
+        try state.withLock { state in
+            loadIfNeeded(&state)
+            return try body(&state)
+        }
+    }
+
+    private func loadIfNeeded(_ state: inout State) {
         guard !state.isLoaded else { return }
         state.isLoaded = true
         guard let data = try? Data(contentsOf: fileURL) else { return }
