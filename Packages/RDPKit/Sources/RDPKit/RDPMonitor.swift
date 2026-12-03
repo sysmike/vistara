@@ -21,9 +21,6 @@ public struct RDPMonitor: Sendable, Hashable {
         self.scalePercent = scalePercent
     }
 
-    /// RDP's limit on monitors in one session.
-    public static let maximumCount = Int(VISTARA_MAX_MONITORS)
-
     /// The desktop the monitors make: their bounding box, in the same
     /// coordinates. The framebuffer is this size, with its top left at the
     /// box's.

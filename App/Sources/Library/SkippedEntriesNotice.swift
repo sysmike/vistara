@@ -11,32 +11,18 @@ struct SkippedEntriesNotice: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Self.summary(of: skipped))
-                if let copy {
-                    Text("The original file was kept as “\(copy.lastPathComponent)”.")
-                }
+        Notice(dismiss: dismiss) {
+            Text(Self.summary(of: skipped))
+            if let copy {
+                Text("The original file was kept as “\(copy.lastPathComponent)”.")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } actions: {
             if let copy {
                 Button("Show in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([copy])
                 }
             }
-            Button(action: dismiss) {
-                Image(systemName: "xmark")
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .help("Close")
-            .accessibilityLabel("Close")
         }
-        .noticeBackground()
     }
 
     /// "2 connections and 1 folder couldn’t be read and were left out."

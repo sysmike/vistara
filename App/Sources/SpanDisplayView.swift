@@ -9,7 +9,7 @@ struct SpanDisplayView: View {
     let model: SessionModel
     /// Which of the session's monitors this display shows.
     let monitorIndex: Int
-    @AppStorage("TranslateEditingShortcuts") private var translatesEditingShortcuts = true
+    @AppStorage(KeyboardSettingsView.translatesEditingShortcutsKey) private var translatesEditingShortcuts = true
     @AppStorage(KeyboardSettingsView.rightCommandKey) private var rightCommandIsWindowsKey = false
 
     var body: some View {

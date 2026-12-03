@@ -208,18 +208,7 @@ final class ProgramWindowController: NSObject, NSWindowDelegate {
     }
 
     private static func cgImage(_ icon: RDPImage) -> CGImage? {
-        guard icon.width > 0, icon.height > 0, icon.pixels.count >= icon.width * icon.height * 4,
-            let provider = CGDataProvider(data: icon.pixels as CFData),
-            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
-        else { return nil }
-        // BGRA in memory is ARGB read as little-endian words; alpha is straight.
-        let bitmapInfo = CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue: CGImageAlphaInfo.first.rawValue))
-        guard let image = CGImage(
-            width: icon.width, height: icon.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: icon.width * 4,
-            space: colorSpace, bitmapInfo: bitmapInfo, provider: provider, decode: nil, shouldInterpolate: true,
-            intent: .defaultIntent
-        ) else { return nil }
-        return image
+        BGRAImage.make(pixels: icon.pixels, width: icon.width, height: icon.height, hasAlpha: true)
     }
 
     // MARK: NSWindowDelegate

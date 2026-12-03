@@ -107,29 +107,65 @@ extension SessionHandle.Target {
     }
 }
 
-/// The emulated card's certificate and key as the C interface takes them,
-/// valid while this lives. The key is erased when it goes.
-final class EmulatedCardStrings {
-    private let certificate: UnsafeMutablePointer<CChar>?
-    private let key: UnsafeMutablePointer<CChar>?
+/// The strings a connection attempt hands to C, copied so that each stays
+/// valid for the whole call. `erase()` overwrites the secrets, the passwords
+/// and the emulated card's key, and frees them all.
+struct ConnectStrings {
+    let host: UnsafeMutablePointer<CChar>?
+    let username: UnsafeMutablePointer<CChar>?
+    let domain: UnsafeMutablePointer<CChar>?
+    let password: UnsafeMutablePointer<CChar>?
+    let gatewayHost: UnsafeMutablePointer<CChar>?
+    let gatewayUsername: UnsafeMutablePointer<CChar>?
+    let gatewayDomain: UnsafeMutablePointer<CChar>?
+    let gatewayPassword: UnsafeMutablePointer<CChar>?
+    /// The program to start in place of the desktop, if any.
+    let programPath: UnsafeMutablePointer<CChar>?
+    let programArguments: UnsafeMutablePointer<CChar>?
+    /// Where the remote computer's print jobs go, if it prints here.
+    let printFolder: UnsafeMutablePointer<CChar>?
+    /// FreeRDP's emulated card, for tests.
+    let cardCertificate: UnsafeMutablePointer<CChar>?
+    let cardKey: UnsafeMutablePointer<CChar>?
 
-    init(_ card: SessionHandle.EmulatedSmartCard?) {
-        certificate = card.flatMap { strdup($0.certificate) }
-        key = card.flatMap { strdup($0.privateKey) }
+    init(_ target: SessionHandle.Target) {
+        host = strdup(target.host)
+        username = strdup(target.username)
+        domain = target.domain.flatMap { strdup($0) }
+        password = strdup(target.password)
+        gatewayHost = target.gateway.flatMap { strdup($0.host) }
+        let account = target.gateway?.credentials
+        gatewayUsername = account.flatMap { strdup($0.username) }
+        gatewayDomain = account?.domain.flatMap { strdup($0) }
+        gatewayPassword = account.flatMap { strdup($0.password) }
+        programPath = target.program.flatMap { strdup($0.path) }
+        programArguments = target.program.flatMap { $0.arguments.isEmpty ? nil : strdup($0.arguments) }
+        printFolder = target.printing.flatMap { strdup($0.folder.path) }
+        cardCertificate = target.emulatedSmartCard.flatMap { strdup($0.certificate) }
+        cardKey = target.emulatedSmartCard.flatMap { strdup($0.privateKey) }
     }
 
+    /// Points the options at the strings that need no check: the gateway's
+    /// account, the program, the print folder, and the emulated card.
     func apply(to options: inout vistara_connect_options) {
-        options.emulated_card_certificate = certificate.map { UnsafePointer($0) }
-        options.emulated_card_key = key.map { UnsafePointer($0) }
+        options.gateway_username = gatewayUsername.map { UnsafePointer($0) }
+        options.gateway_domain = gatewayDomain.map { UnsafePointer($0) }
+        options.gateway_password = gatewayPassword.map { UnsafePointer($0) }
+        options.remote_app_program = programPath.map { UnsafePointer($0) }
+        options.remote_app_arguments = programArguments.map { UnsafePointer($0) }
+        options.print_folder = printFolder.map { UnsafePointer($0) }
+        options.emulated_card_certificate = cardCertificate.map { UnsafePointer($0) }
+        options.emulated_card_key = cardKey.map { UnsafePointer($0) }
     }
 
-    deinit {
-        free(certificate)
-        if let key {
-            let length = strlen(key)
-            memset_s(key, length, 0, length)
-            free(key)
+    func erase() {
+        for secret in [password, gatewayPassword, cardKey] {
+            guard let secret else { continue }
+            let length = strlen(secret)
+            memset_s(secret, length, 0, length)
         }
+        let all = [host, username, domain, password, gatewayHost, gatewayUsername, gatewayDomain, gatewayPassword]
+        for pointer in all + [programPath, programArguments, printFolder, cardCertificate, cardKey] { free(pointer) }
     }
 }
 

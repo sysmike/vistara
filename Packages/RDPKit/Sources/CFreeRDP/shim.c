@@ -1554,10 +1554,6 @@ void vistara_session_abort(vistara_session *session) {
     (void)freerdp_abort_connect_context(session->instance->context);
 }
 
-const char *vistara_session_last_error_name(const vistara_session *session) {
-    return freerdp_get_last_error_name(freerdp_get_last_error(session->instance->context));
-}
-
 bool vistara_session_poll(vistara_session *session, uint32_t timeout_ms) {
     if (!session->connected) {
         return false;

@@ -18,14 +18,7 @@ struct ProgramSection: View {
             if draft.opensProgram {
                 TextField("Program", text: $draft.programPath, prompt: Text("||WINWORD"))
                 if let problem {
-                    Label {
-                        Text(problem)
-                    } icon: {
-                        Image(systemName: "exclamationmark.circle")
-                            .foregroundStyle(.red)
-                    }
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
+                    ProblemLabel(message: problem)
                 }
                 TextField("Arguments", text: $draft.programArguments, prompt: Text("Optional"))
             }

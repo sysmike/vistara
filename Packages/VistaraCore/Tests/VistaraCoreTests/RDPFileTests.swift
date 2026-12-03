@@ -157,6 +157,23 @@ private let sampleText = """
     #expect(imported == connection)
 }
 
+/// A key the export writes but `mappedKeys` lacks would be written twice
+/// once a file is read back and saved, and kept as an extra setting on import.
+@Test func everyExportedKeyIsAMappedKey() {
+    var connection = Connection(name: "Everything", host: "host.example.com")
+    connection.username = "kim"
+    connection.domain = "CORP"
+    connection.resolutionMode = .fixed
+    connection.gateway = .init(
+        usage: .always, host: "gw.example.com", port: 8443, signIn: .anotherAccount, username: "kim", domain: "CORP"
+    )
+    connection.program = .init(opens: .program, path: "||WINWORD", arguments: "/safe")
+
+    let keys = RDPFileMapping.file(from: connection).settings.map(\.key)
+    #expect(Set(keys).subtracting(RDPFileMapping.mappedKeys).isEmpty, "\(keys)")
+    #expect(Set(keys).count == keys.count, "a key is written twice: \(keys)")
+}
+
 @Test func exportNeverContainsAPassword() {
     var connection = Connection(name: "A", host: "host")
     connection.additionalRDPSettings = ["password 51:b:DEADBEEF", "gatewaypassword:s:hunter2", "session bpp:i:32"]
