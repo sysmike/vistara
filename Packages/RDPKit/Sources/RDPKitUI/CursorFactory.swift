@@ -28,28 +28,8 @@ enum CursorFactory {
         }
     }
 
-    /// The shape as an image. Nil when the pixels do not match the size.
+    /// The shape as an image. Nil when there are too few pixels for its size.
     static func image(from shape: RDPCursorImage) -> CGImage? {
-        guard shape.width > 0, shape.height > 0, shape.pixels.count == shape.width * shape.height * 4,
-            let provider = CGDataProvider(data: shape.pixels as CFData),
-            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
-        else { return nil }
-        // BGRA in memory is ARGB read as little-endian words; alpha is straight.
-        let bitmapInfo = CGBitmapInfo.byteOrder32Little.union(
-            CGBitmapInfo(rawValue: CGImageAlphaInfo.first.rawValue)
-        )
-        return CGImage(
-            width: shape.width,
-            height: shape.height,
-            bitsPerComponent: 8,
-            bitsPerPixel: 32,
-            bytesPerRow: shape.width * 4,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo,
-            provider: provider,
-            decode: nil,
-            shouldInterpolate: true,
-            intent: .defaultIntent
-        )
+        BGRAImage.make(pixels: shape.pixels, width: shape.width, height: shape.height, hasAlpha: true)
     }
 }

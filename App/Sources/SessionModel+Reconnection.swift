@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import RDPKit
+import RDPKitUI
 
 /// Bringing a session back after its network went away (docs/DESIGN.md,
 /// Session window). Every attempt is a whole new connection: the certificate
@@ -89,16 +90,6 @@ extension SessionModel {
 
     /// The picture as an image: 32-bit BGRA, opaque.
     nonisolated static func image(_ frame: RDPFrameUpdate) -> CGImage? {
-        guard let provider = CGDataProvider(data: frame.pixels as CFData),
-            let space = CGColorSpace(name: CGColorSpace.sRGB)
-        else { return nil }
-        return CGImage(
-            width: frame.desktopWidth, height: frame.desktopHeight, bitsPerComponent: 8, bitsPerPixel: 32,
-            bytesPerRow: frame.desktopWidth * 4, space: space,
-            bitmapInfo: CGBitmapInfo(
-                rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-            ),
-            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-        )
+        BGRAImage.make(pixels: frame.pixels, width: frame.desktopWidth, height: frame.desktopHeight, hasAlpha: false)
     }
 }
