@@ -26,47 +26,6 @@ extension SessionHandle {
         )
         return Unmanaged<GatewayMessageDecider>.fromOpaque(context).takeUnretainedValue().decide(message)
     }
-
-    /// The strings a connection attempt hands to C, copied so that each stays
-    /// valid for the whole call. `erase()` overwrites the passwords and frees
-    /// them all.
-    struct CStrings {
-        let host: UnsafeMutablePointer<CChar>?
-        let username: UnsafeMutablePointer<CChar>?
-        let domain: UnsafeMutablePointer<CChar>?
-        let password: UnsafeMutablePointer<CChar>?
-        let gatewayHost: UnsafeMutablePointer<CChar>?
-        let gatewayUsername: UnsafeMutablePointer<CChar>?
-        let gatewayDomain: UnsafeMutablePointer<CChar>?
-        let gatewayPassword: UnsafeMutablePointer<CChar>?
-        /// The program to start in place of the desktop, if any.
-        let programPath: UnsafeMutablePointer<CChar>?
-        let programArguments: UnsafeMutablePointer<CChar>?
-
-        init(_ target: Target) {
-            host = strdup(target.host)
-            username = strdup(target.username)
-            domain = target.domain.flatMap { strdup($0) }
-            password = strdup(target.password)
-            gatewayHost = target.gateway.flatMap { strdup($0.host) }
-            let account = target.gateway?.credentials
-            gatewayUsername = account.flatMap { strdup($0.username) }
-            gatewayDomain = account?.domain.flatMap { strdup($0) }
-            gatewayPassword = account.flatMap { strdup($0.password) }
-            programPath = target.program.flatMap { strdup($0.path) }
-            programArguments = target.program.flatMap { $0.arguments.isEmpty ? nil : strdup($0.arguments) }
-        }
-
-        func erase() {
-            for secret in [password, gatewayPassword] {
-                guard let secret else { continue }
-                let length = strlen(secret)
-                memset_s(secret, length, 0, length)
-            }
-            let all = [host, username, domain, password, gatewayHost, gatewayUsername, gatewayDomain, gatewayPassword]
-            for pointer in all + [programPath, programArguments] { free(pointer) }
-        }
-    }
 }
 
 extension SessionHandle {

@@ -76,20 +76,17 @@ final class SessionHandle {
         decideGatewayMessage: ((RDPGatewayMessage) -> Bool)? = nil
     ) -> ConnectResult {
         // strdup copies so every pointer stays valid for the whole call.
-        let strings = CStrings(target)
+        let strings = ConnectStrings(target)
         defer { strings.erase() }
         guard let host = strings.host, let username = strings.username, let password = strings.password else {
             return .failed(RDPFailure(kind: .cannotConnect, name: "out of memory"))
         }
 
-        // Folders and the printer's folder, valid until connect returns.
-        let printFolder = target.printing.flatMap { strdup($0.folder.path) }
-        defer { free(printFolder) }
-        let card = EmulatedCardStrings(target.emulatedSmartCard)
         let decider = decideCertificate.map(CertificateDecider.init)
         let messageDecider = decideGatewayMessage.map(GatewayMessageDecider.init)
         let folders = SharedFolderList(target.sharedFolders)
         var options = target.options(host: host, username: username, domain: strings.domain, password: password)
+        strings.apply(to: &options)
         if let decider {
             options.decide_certificate = Self.askDecider
             options.decide_certificate_context = Unmanaged.passUnretained(decider).toOpaque()
@@ -103,21 +100,14 @@ final class SessionHandle {
                 return .failed(RDPFailure(kind: .cannotConnect, name: "out of memory"))
             }
             options.gateway_host = UnsafePointer(gatewayHost)
-            options.gateway_username = strings.gatewayUsername.map { UnsafePointer($0) }
-            options.gateway_domain = strings.gatewayDomain.map { UnsafePointer($0) }
-            options.gateway_password = strings.gatewayPassword.map { UnsafePointer($0) }
         }
 
         // Valid while `folders` lives, which the call below ensures.
         options.shared_folders = folders.pointer.map { UnsafePointer($0) }
         options.shared_folder_count = folders.count
-        options.print_folder = printFolder.map { UnsafePointer($0) }
-        card.apply(to: &options)
-        options.remote_app_program = strings.programPath.map { UnsafePointer($0) }
-        options.remote_app_arguments = strings.programArguments.map { UnsafePointer($0) }
 
         let monitors = target.monitors.map(\.cMonitor)
-        return withExtendedLifetime((decider, messageDecider, folders, card)) {
+        return withExtendedLifetime((decider, messageDecider, folders)) {
             monitors.withUnsafeBufferPointer { monitors in
                 options.monitors = monitors.baseAddress
                 options.monitor_count = monitors.count
@@ -132,7 +122,6 @@ final class SessionHandle {
         }
     }
 
-    /// FreeRDP's name for the last error, such as `FREERDP_ERROR_CONNECT_FAILED`.
     /// Settings as FreeRDP holds them, read back after `connect`.
     struct GivenSettings: Equatable {
         var nla: Bool
@@ -185,10 +174,6 @@ final class SessionHandle {
             description: String(cString: vistara_error_description(code)),
             osError: osError == 0 ? nil : osError
         )
-    }
-
-    var lastErrorName: String {
-        String(cString: vistara_session_last_error_name(session))
     }
 
     /// Waits for network activity and processes it. False once disconnected.
