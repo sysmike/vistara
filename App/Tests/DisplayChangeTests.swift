@@ -57,7 +57,7 @@ struct DisplayChangeTests {
 
     @Test
     func aDisplayAddedGetsAWindowAndTheLayoutFollows() async throws {
-        try await withSession(on: Self.two) { session, displays in
+        await withSession(on: Self.two) { session, displays in
             #expect(session.span?.windows.count == 1)
             change(displays, to: Self.three)
             await waitUntil("a window on the new display") { session.span?.windows.count == 2 }
@@ -95,7 +95,7 @@ struct DisplayChangeTests {
     /// display brings the span back.
     @Test
     func downToOneDisplayAndBack() async throws {
-        try await withSession(on: Self.two) { session, displays in
+        await withSession(on: Self.two) { session, displays in
             change(displays, to: Self.one)
             await waitUntil("the span gives way") { session.span == nil }
             #expect(session.model.displayMonitors.isEmpty)

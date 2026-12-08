@@ -101,6 +101,22 @@ struct ConnectionDraftTests {
         #expect(weaker.nlaWarning?.isEmpty == false)
         #expect(weaker.connection()?.requiresNLA == false)
     }
+
+    /// A connection can name a folder this Mac doesn't have: one whose entry
+    /// couldn't be read, or one still on its way from another Mac.
+    @Test
+    func aFolderThisMacDoesNotHaveShowsAsNoneAndIsKept() throws {
+        let known = Folder(name: "Lab")
+        let missing = UUID()
+        var draft = draft()
+        draft.folderID = missing
+        #expect(draft.shownFolderID(among: [known]) == nil)
+        #expect(try #require(draft.connection()).folderID == missing)
+
+        draft.folderID = known.id
+        #expect(draft.shownFolderID(among: [known]) == known.id)
+        #expect(draft.shownFolderID(among: []) == nil)
+    }
 }
 
 @Suite(.serialized)

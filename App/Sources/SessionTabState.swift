@@ -47,6 +47,7 @@ enum SessionTabState: Equatable {
     }
 
     /// A tab's accessory is laid out by its constraints.
+    @MainActor
     private static func sized(_ view: NSView) -> NSView {
         view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([

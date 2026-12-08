@@ -201,8 +201,8 @@ final class SessionModel {
         let window = windowDesktopSize?() ?? DesktopSize(width: 1280, height: 800, scalePercent: 100)
         guard target.resolutionMode == .fixed else { return window }
         return DesktopSize(
-            width: UInt16(clamping: min(max(target.fixedWidth, 200), 8192)),
-            height: UInt16(clamping: min(max(target.fixedHeight, 200), 8192)),
+            width: UInt16(min(max(target.fixedWidth, Connection.sides.lowerBound), Connection.sides.upperBound)),
+            height: UInt16(min(max(target.fixedHeight, Connection.sides.lowerBound), Connection.sides.upperBound)),
             scalePercent: window.scalePercent
         )
     }

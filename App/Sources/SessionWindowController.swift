@@ -354,7 +354,7 @@ final class SessionWindow: NSWindow {
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { notification in
             // Delivered on the main queue, where the window lives.
-            nonisolated(unsafe) let window = notification.object as? NSWindow
+            let window = notification.object as? NSWindow
             MainActor.assumeIsolated {
                 refuseTabbing(window)
                 restoreCloseTitle(for: window)

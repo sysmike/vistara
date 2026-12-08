@@ -24,7 +24,8 @@ public enum RDPFileMapping {
 
         let (host, addressPort) = splitAddress(address)
         var connection = Connection(name: name, host: host)
-        connection.port = addressPort ?? file.integer("server port") ?? Connection.defaultPort
+        // A port or size out of range is ignored, as the editor would refuse it.
+        connection.port = addressPort ?? file.integer("server port").flatMap(validPort) ?? Connection.defaultPort
 
         let (domain, username) = splitUsername(file.string("username") ?? "")
         connection.username = username
@@ -40,7 +41,8 @@ public enum RDPFileMapping {
     }
 
     private static func applyDisplaySettings(of file: RDPFile, to connection: inout Connection) {
-        if let width = file.integer("desktopwidth"), let height = file.integer("desktopheight") {
+        if let width = file.integer("desktopwidth"), let height = file.integer("desktopheight"),
+            Connection.sides.contains(width), Connection.sides.contains(height) {
             connection.fixedWidth = width
             connection.fixedHeight = height
             connection.resolutionMode = .fixed
@@ -113,17 +115,22 @@ public enum RDPFileMapping {
     }
 
     /// Splits `host`, `host:port`, `[v6]`, `[v6]:port`, or a bare IPv6 address.
+    /// A port out of range is dropped, leaving the host.
     static func splitAddress(_ address: String) -> (host: String, port: Int?) {
         if address.hasPrefix("["), let close = address.firstIndex(of: "]") {
             let host = String(address[address.index(after: address.startIndex)..<close])
             let rest = address[address.index(after: close)...]
-            return (host, rest.hasPrefix(":") ? Int(rest.dropFirst()) : nil)
+            return (host, rest.hasPrefix(":") ? Int(rest.dropFirst()).flatMap(validPort) : nil)
         }
         let parts = address.split(separator: ":", omittingEmptySubsequences: false)
         if parts.count == 2, let port = Int(parts[1]) {
-            return (String(parts[0]), port)
+            return (String(parts[0]), validPort(port))
         }
         return (address, nil)
+    }
+
+    private static func validPort(_ port: Int) -> Int? {
+        Connection.ports.contains(port) ? port : nil
     }
 
     static func joinAddress(host: String, port: Int, defaultPort: Int = Connection.defaultPort) -> String {

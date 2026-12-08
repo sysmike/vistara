@@ -96,13 +96,19 @@ public struct KeychainCredentialStore: CredentialStore {
         return StoredCredentials(username: account.username, domain: account.domain, password: password)
     }
 
+    /// Changes the item in place, or adds it: a save that fails, because the
+    /// user denied access, say, leaves the saved password as it was.
     public func save(_ credentials: StoredCredentials, for key: String, label: String) throws {
-        try remove(for: key)
-        var item = baseQuery(for: key)
-        item[kSecAttrAccount] = credentials.account
-        item[kSecAttrLabel] = label
-        item[kSecValueData] = Data(credentials.password.utf8)
-        let status = SecItemAdd(item as CFDictionary, nil)
+        let attributes: [CFString: Any] = [
+            kSecAttrAccount: credentials.account,
+            kSecAttrLabel: label,
+            kSecValueData: Data(credentials.password.utf8)
+        ]
+        var status = SecItemUpdate(baseQuery(for: key) as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            let item = baseQuery(for: key).merging(attributes) { _, new in new }
+            status = SecItemAdd(item as CFDictionary, nil)
+        }
         guard status == errSecSuccess else { throw CredentialStoreError(status: status) }
     }
 
