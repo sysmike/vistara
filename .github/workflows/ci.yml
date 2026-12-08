@@ -366,6 +366,18 @@ jobs:
           du -sh "$app"
           exit $status
 
+      # For the launch on older macOS below: the build that ships.
+      - name: Pack the release build
+        run: ditto -c -k --keepParent build/DerivedDataRelease/Build/Products/Release/Vistara.app build/Vistara-release.zip
+
+      - name: Upload the release build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-app
+          path: build/Vistara-release.zip
+          retention-days: 3
+          if-no-files-found: error
+
       - name: Launch the x86_64 slice
         run: |
           app=build/DerivedDataRelease/Build/Products/Release/Vistara.app
@@ -389,3 +401,62 @@ jobs:
           sleep 8
           pgrep -x Vistara
           pkill -x Vistara
+
+  # The app supports macOS 14 and later, and everything above runs on macOS 26.
+  # On older systems the code behind #available takes its other path, and a
+  # symbol dyld cannot find there stops the app before it starts. So the
+  # release build is started on each older macOS too.
+  older-macos:
+    name: Launch on macOS ${{ matrix.macos }}
+    needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        macos: ["14", "15"]
+    runs-on: macos-${{ matrix.macos }}
+    timeout-minutes: 15
+    steps:
+      - name: Download the release build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-app
+          path: build
+
+      - name: Launch the release build
+        env:
+          # The app's redacted log lines also go to its standard error.
+          VISTARA_LOG_STDERR: "1"
+        run: |
+          sw_vers
+          ditto -x -k build/Vistara-release.zip build
+          app=build/Vistara.app
+          binary="$app/Contents/MacOS/Vistara"
+          codesign --verify --strict "$app"
+          # The oldest macOS the app declares must be the one it supports.
+          minos="$(vtool -arch "$(uname -m)" -show-build "$binary" | awk '$1 == "minos" { print $2; exit }')"
+          echo "declares macOS $minos"
+          [[ "$minos" == "14.0" ]] || { echo "error: the app declares macOS $minos, not 14.0" >&2; exit 1; }
+          mkdir -p build/screenshots
+          "$binary" > build/launch.log 2>&1 &
+          pid=$!
+          sleep 15
+          if ! kill -0 "$pid" 2>/dev/null; then
+            status=0
+            wait "$pid" || status=$?
+            echo "error: Vistara stopped with status $status" >&2
+            cat build/launch.log
+            exit 1
+          fi
+          # What it drew there: the Connections window, on this system's look.
+          screencapture -x "build/screenshots/launch-macos-${{ matrix.macos }}.png"
+          kill "$pid"
+          wait "$pid" 2>/dev/null || true
+          cat build/launch.log
+
+      - name: Upload the screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-macos-${{ matrix.macos }}
+          path: build/screenshots
+          if-no-files-found: warn
