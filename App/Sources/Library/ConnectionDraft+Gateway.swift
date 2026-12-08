@@ -15,7 +15,7 @@ extension ConnectionDraft {
             return "Enter only the gateway’s name, without “https://” or a path."
         }
         if address.contains(where: \.isWhitespace) { return "A gateway’s name can’t contain spaces." }
-        if let port = Self.typedPort(in: address), !(1...65_535).contains(port) {
+        if let port = Self.typedPort(in: address), !Connection.ports.contains(port) {
             return "Enter a port from 1 to 65535 after the colon."
         }
         return nil

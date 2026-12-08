@@ -39,6 +39,10 @@ public struct Connection: Identifiable, Codable, Equatable, Sendable, UnknownFie
     }
 
     public static let defaultPort = 3389
+    /// The ports a connection or gateway can use.
+    public static let ports = 1...65_535
+    /// The width and height a fixed resolution can have, in pixels.
+    public static let sides = 200...8192
 
     public var id: UUID
     public var name: String

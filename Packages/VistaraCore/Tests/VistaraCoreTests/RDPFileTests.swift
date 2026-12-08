@@ -135,6 +135,32 @@ private let sampleText = """
     #expect(RDPFileMapping.joinAddress(host: "fe80::1", port: 3390) == "[fe80::1]:3390")
 }
 
+/// What the editor would refuse is ignored, as if the file named nothing:
+/// a session would otherwise use another port or size than the file says.
+@Test func portsAndSizesOutOfRangeAreIgnored() throws {
+    func imported(_ text: String) throws -> Connection {
+        try RDPFileMapping.connection(from: RDPFile(text: text), name: "Test")
+    }
+    #expect(try imported("full address:s:host:70000").port == Connection.defaultPort)
+    #expect(try imported("full address:s:host:70000").host == "host")
+    #expect(try imported("full address:s:host:0").port == Connection.defaultPort)
+    #expect(try imported("full address:s:[fe80::1]:99999").port == Connection.defaultPort)
+    #expect(try imported("full address:s:host\nserver port:i:-1").port == Connection.defaultPort)
+    #expect(try imported("full address:s:host\nserver port:i:3390").port == 3390)
+    #expect(try imported("full address:s:host:65535").port == 65535)
+
+    let tiny = try imported("full address:s:host\ndesktopwidth:i:5\ndesktopheight:i:5")
+    #expect(tiny.resolutionMode == Connection(name: "", host: "").resolutionMode)
+    let huge = try imported("full address:s:host\ndesktopwidth:i:100000\ndesktopheight:i:1080")
+    #expect(huge.resolutionMode == Connection(name: "", host: "").resolutionMode)
+    let fixed = try imported("full address:s:host\ndesktopwidth:i:1280\ndesktopheight:i:720")
+    #expect(fixed.resolutionMode == .fixed && fixed.fixedWidth == 1280 && fixed.fixedHeight == 720)
+
+    let gateway = try imported("full address:s:host\ngatewayhostname:s:gw.example.com:99999")
+    #expect(gateway.gateway.host == "gw.example.com")
+    #expect(gateway.gateway.port == Connection.Gateway.defaultPort)
+}
+
 @Test func exportThenImportGivesTheSameConnection() throws {
     var connection = Connection(name: "Lab", host: "fe80::1")
     connection.port = 3390
