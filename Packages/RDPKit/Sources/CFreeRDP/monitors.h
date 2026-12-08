@@ -13,11 +13,11 @@
 
 /// Sets the monitors to announce when connecting, and the desktop to their
 /// bounding box. Does nothing for fewer than two monitors.
-bool vistara_apply_monitors(rdpSettings *settings, const vistara_monitor *_Nullable monitors, size_t count);
+bool vistara_apply_monitors(rdpSettings *_Nonnull settings, const vistara_monitor *_Nullable monitors, size_t count);
 
 /// Fills `layout` with at most VISTARA_MAX_MONITORS monitors for Display
 /// Control and returns how many.
-size_t vistara_display_layout(const vistara_monitor *monitors, size_t count,
-                              DISPLAY_CONTROL_MONITOR_LAYOUT layout[VISTARA_MAX_MONITORS]);
+size_t vistara_display_layout(const vistara_monitor *_Nonnull monitors, size_t count,
+                              DISPLAY_CONTROL_MONITOR_LAYOUT layout[_Nonnull VISTARA_MAX_MONITORS]);
 
 #endif

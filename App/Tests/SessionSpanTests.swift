@@ -66,7 +66,7 @@ struct SessionSpanTests {
     /// the monitors.
     @Test
     func eachDisplayShowsItsRegion() async throws {
-        try await withDisplays(Self.twoDisplays) {
+        await withDisplays(Self.twoDisplays) {
             let coordinator = coordinator()
             defer { closeAll(coordinator) }
             let model = coordinator.open(spanning(1)).model
@@ -110,12 +110,12 @@ struct SessionSpanTests {
 
     @Test
     func withoutSeparateSpacesOrASecondDisplayTheSessionStaysInOneWindow() async throws {
-        try await withDisplays(Self.twoDisplays, separateSpaces: false) {
+        await withDisplays(Self.twoDisplays, separateSpaces: false) {
             let coordinator = coordinator()
             defer { closeAll(coordinator) }
             #expect(coordinator.open(spanning(1)).span == nil)
         }
-        try await withDisplays(Array(Self.twoDisplays.prefix(1))) {
+        await withDisplays(Array(Self.twoDisplays.prefix(1))) {
             let coordinator = coordinator()
             defer { closeAll(coordinator) }
             #expect(coordinator.open(spanning(2)).span == nil)
@@ -124,7 +124,7 @@ struct SessionSpanTests {
 
     @Test
     func aSessionAcrossDisplaysNeverTakesATab() async throws {
-        try await withDisplays(Self.twoDisplays) {
+        await withDisplays(Self.twoDisplays) {
             let coordinator = coordinator()
             coordinator.tabbingPreference = { .always }
             defer { closeAll(coordinator) }
