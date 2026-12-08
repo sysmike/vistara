@@ -1,4 +1,5 @@
 import SwiftUI
+import VistaraCore
 
 /// Asks for the account to sign in with: the computer's, or a gateway's own.
 /// The password field always starts empty, and what is typed leaves this view
@@ -78,7 +79,7 @@ struct CredentialsSheet: View {
     /// "DOMAIN\user" typed into the user name field counts as both.
     private var account: (username: String, domain: String) {
         let typedDomain = domain.trimmingCharacters(in: .whitespaces)
-        let typed = LauncherInput.userAndDomain(username)
+        let typed = StoredCredentials.split(account: username.trimmingCharacters(in: .whitespacesAndNewlines))
         return (typed.username, typedDomain.isEmpty ? typed.domain ?? "" : typedDomain)
     }
 

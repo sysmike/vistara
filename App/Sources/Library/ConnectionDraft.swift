@@ -197,7 +197,7 @@ struct ConnectionDraft: Equatable {
         connection.name = name.isEmpty ? host : name
         connection.host = host
         connection.port = port
-        let user = LauncherInput.userAndDomain(username)
+        let user = StoredCredentials.split(account: username.trimmingCharacters(in: .whitespacesAndNewlines))
         let typedDomain = domain.trimmingCharacters(in: .whitespaces)
         connection.username = user.username
         connection.domain = typedDomain.isEmpty ? user.domain ?? "" : typedDomain

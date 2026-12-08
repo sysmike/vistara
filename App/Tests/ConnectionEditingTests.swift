@@ -102,6 +102,26 @@ struct ConnectionDraftTests {
         #expect(weaker.connection()?.requiresNLA == false)
     }
 
+    /// "DOMAIN\\user" in the user name field fills both; spaces around it go.
+    @Test
+    func aDomainTypedWithTheUserNameIsSplitOff() throws {
+        var draft = draft()
+        draft.username = " CORP\\alice "
+        let qualified = try #require(draft.connection())
+        #expect(qualified.username == "alice")
+        #expect(qualified.domain == "CORP")
+
+        draft.username = "alice@example.com"
+        let address = try #require(draft.connection())
+        #expect(address.username == "alice@example.com")
+        #expect(address.domain.isEmpty)
+
+        // A domain typed in its own field wins.
+        draft.username = "CORP\\alice"
+        draft.domain = "LAB"
+        #expect(try #require(draft.connection()).domain == "LAB")
+    }
+
     /// A connection can name a folder this Mac doesn't have: one whose entry
     /// couldn't be read, or one still on its way from another Mac.
     @Test
