@@ -42,7 +42,7 @@ extension ConnectionDraft {
     var gateway: Connection.Gateway {
         let address = trimmedGatewayAddress
         let split = Connection.Gateway.split(address: address)
-        let user = LauncherInput.userAndDomain(gatewayUsername)
+        let user = StoredCredentials.split(account: gatewayUsername.trimmingCharacters(in: .whitespacesAndNewlines))
         let typedDomain = gatewayDomain.trimmingCharacters(in: .whitespaces)
         return Connection.Gateway(
             usage: gatewayUsage,
