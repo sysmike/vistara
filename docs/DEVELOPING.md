@@ -15,13 +15,14 @@ Vistara builds with Xcode 26 (CI and releases pin 26.6; see `XCODE_VERSION`
 in the workflows) and runs on macOS 14 and later. Built against the macOS 26
 SDK, its standard controls take on Liquid Glass on macOS 26.
 
-CI builds and tests on macOS 26. The "Launch on macOS 14" and "Launch on
-macOS 15" jobs then start that run's universal release build on those
-systems: they check that it declares macOS 14.0, that it starts and keeps
-running, and upload a screenshot of what it drew (`launch-macos-14`,
-`launch-macos-15`). Nothing else runs there, so a change behind
-`#available` is checked on an older system only as far as that screenshot
-shows it.
+CI builds and tests on macOS 26. The "Launch on macOS 15" job then starts
+that run's universal release build on macOS 15: it checks that the app
+declares macOS 14.0, that it starts and keeps running, and uploads a
+screenshot of what it drew (`launch-macos-15`). Nothing else runs there, so
+a change behind `#available` is checked on an older system only as far as
+that screenshot shows it. GitHub no longer offers a macOS 14 runner, so no
+run checks macOS 14; try a change that touches older systems' paths on a
+Mac with macOS 14 before a release.
 
 The Xcode project is generated from [`project.yml`](../project.yml) and is not
 committed. Most code lives in local Swift packages under `Packages/`.

@@ -405,14 +405,15 @@ jobs:
   # The app supports macOS 14 and later, and everything above runs on macOS 26.
   # On older systems the code behind #available takes its other path, and a
   # symbol dyld cannot find there stops the app before it starts. So the
-  # release build is started on each older macOS too.
+  # release build is started on macOS 15 too. GitHub no longer offers a
+  # macOS 14 runner ("macos-14-arm64-us-default is not supported").
   older-macos:
     name: Launch on macOS ${{ matrix.macos }}
     needs: app
     strategy:
       fail-fast: false
       matrix:
-        macos: ["14", "15"]
+        macos: ["15"]
     runs-on: macos-${{ matrix.macos }}
     timeout-minutes: 15
     steps:
@@ -427,6 +428,8 @@ jobs:
           # The app's redacted log lines also go to its standard error.
           VISTARA_LOG_STDERR: "1"
         run: |
+          # The workflow's Xcode is not installed here; use the runner's own.
+          unset DEVELOPER_DIR
           sw_vers
           ditto -x -k build/Vistara-release.zip build
           app=build/Vistara.app
