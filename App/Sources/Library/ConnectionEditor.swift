@@ -79,7 +79,7 @@ struct ConnectionEditor: View {
             LabeledContent("Tags") {
                 TagField(tags: $draft.tags, suggestions: knownTags)
             }
-            Picker("Folder", selection: $draft.folderID) {
+            Picker("Folder", selection: folderChoice) {
                 Text("None").tag(UUID?.none)
                 if !folders.isEmpty { Divider() }
                 ForEach(folders) { folder in
@@ -87,6 +87,12 @@ struct ConnectionEditor: View {
                 }
             }
         }
+    }
+
+    /// The folder picker's choice. A folder this Mac doesn't have shows as
+    /// None, so the picker never holds a choice it has no item for.
+    private var folderChoice: Binding<UUID?> {
+        Binding(get: { draft.shownFolderID(among: folders) }, set: { draft.folderID = $0 })
     }
 
     /// Everything but the choice hides while it is Never (docs/DESIGN.md, RD Gateway).

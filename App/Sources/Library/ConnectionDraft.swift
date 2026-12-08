@@ -120,8 +120,15 @@ struct ConnectionDraft: Equatable {
         return nil
     }
 
+    /// The folder to show as chosen: the connection's, or none when it names
+    /// a folder that isn't among `folders`. That can be one this Mac hasn't
+    /// received yet, so `folderID` keeps it unless another folder is picked.
+    func shownFolderID(among folders: [Folder]) -> UUID? {
+        folders.contains { $0.id == folderID } ? folderID : nil
+    }
+
     var portValue: Int? {
-        guard let value = Int(port.trimmingCharacters(in: .whitespaces)), (1...65_535).contains(value) else {
+        guard let value = Int(port.trimmingCharacters(in: .whitespaces)), Connection.ports.contains(value) else {
             return nil
         }
         return value
@@ -130,8 +137,6 @@ struct ConnectionDraft: Equatable {
     var portProblem: String? {
         portValue == nil ? "Enter a port from 1 to 65535." : nil
     }
-
-    private static let sides = 200...8192
 
     var opensProgram: Bool { opens == .program }
 
@@ -145,7 +150,7 @@ struct ConnectionDraft: Equatable {
         guard resolutionMode == .fixed, !opensProgram else { return nil }
         let width = Int(fixedWidth.trimmingCharacters(in: .whitespaces))
         let height = Int(fixedHeight.trimmingCharacters(in: .whitespaces))
-        guard let width, let height, Self.sides.contains(width), Self.sides.contains(height) else {
+        guard let width, let height, Connection.sides.contains(width), Connection.sides.contains(height) else {
             return "Enter a width and height from 200 to 8192."
         }
         return nil
