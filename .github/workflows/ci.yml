@@ -469,7 +469,9 @@ jobs:
   # builds: a different compiler, which is a check in itself. FreeRDP is
   # built with it too, for arm64 only: its libraries hold LLVM bitcode, which
   # only the Xcode that made it can link. The integration tests skip, as
-  # nothing starts the test server here.
+  # nothing starts the test server here. The app itself is not built here:
+  # Xcode 26.3's actool crashes on macOS 15 compiling the .icon (dyld:
+  # CoreMedia symbols missing), so the app's tests stay on macOS 26 (#200).
   macos-15-tests:
     name: Test on macOS 15
     runs-on: macos-15
@@ -506,10 +508,7 @@ jobs:
           VISTARA_ARCHS: arm64
         run: scripts/build-freerdp.sh
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Test on macOS 15
+      - name: Test VistaraCore and RDPKit on macOS 15
         env:
           DEVELOPER_DIR: ${{ steps.xcode.outputs.developer-dir }}
         run: |
@@ -517,7 +516,4 @@ jobs:
           status=0
           swift test --package-path Packages/VistaraCore || status=1
           swift test --package-path Packages/RDPKit || status=1
-          xcodegen generate
-          xcodebuild test -project Vistara.xcodeproj -scheme Vistara -configuration Debug \
-            -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData || status=1
           exit "$status"
