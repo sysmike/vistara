@@ -657,7 +657,11 @@ Mac's own print panel.
 - Each document opens the print panel as a sheet on that session's window,
   with a preview, every printer of the Mac, and the PDF menu to save it
   instead. Cancel throws it away. Documents printed while a panel is open
-  wait their turn. If Vistara is not in front, its Dock icon bounces once.
+  wait their turn, at most ten of them: the rest are thrown away at once,
+  and the session window says so once until nothing waits any more.
+  *Judgment: a remote computer that prints without end would otherwise
+  fill this Mac's disk and stack up print panels (#215).* If Vistara is not
+  in front, its Dock icon bounces once.
 - A document is kept only until it is printed or cancelled, or the session
   ends, and only in a folder of Vistara's own. One larger than 512 MB, or one
   that is not a PDF, is not shown; the session window says so.
@@ -846,6 +850,7 @@ password.
 | No license | "Build Server" has no Remote Desktop license for this connection | Ask the computer's administrator to check its Remote Desktop licensing. | Try Again |
 | Anything else | "Build Server" closed the connection unexpectedly | Try again. If it keeps happening, copy the details below into a bug report. | Try Again |
 | Printed document not a PDF | A document from "Build Server" can't be printed | Vistara prints only PDF documents. Print it again with the printer "Vistara", without changing its driver. | OK *(an alert on the session window; the session goes on)* |
+| More than ten printed documents waiting | Some documents from "Build Server" weren't printed | More than 10 were waiting for the print panel, so the rest were thrown away. Print them again once these are done. | OK *(an alert on the session window; the session goes on)* |
 | Printed document too large | A document from "Build Server" can't be printed | It's larger than 512 MB, the most Vistara takes. | OK *(as above)* |
 
 On screen the quotes and apostrophes are typographic. Edit Connection joins

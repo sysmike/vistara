@@ -12,7 +12,15 @@ final class PrintQueue {
         case document(URL)
         /// Something that can't be printed: not a PDF, or too large.
         case refused(tooLarge: Bool)
+        /// Documents that came while too many waited, thrown away. Said once
+        /// until nothing waits any more.
+        case discarded
     }
+
+    /// The most items that wait their turn. Beyond them, a remote computer
+    /// that prints without end would fill this Mac's disk and stack up print
+    /// panels (#215).
+    nonisolated static let mostWaiting = 10
 
     struct Item: Identifiable, Equatable {
         let id = UUID()
@@ -26,6 +34,7 @@ final class PrintQueue {
     /// The item to show now, until it is finished.
     var next: Item? { items.first }
     private var items: [Item] = []
+    @ObservationIgnored private var hasSaidDiscarded = false
     @ObservationIgnored private(set) var folder: URL?
     @ObservationIgnored private var listener: Task<Void, Never>?
 
@@ -47,6 +56,14 @@ final class PrintQueue {
     }
 
     func add(_ document: RDPPrintedDocument) {
+        guard items.count < Self.mostWaiting else {
+            if case .pdf(let url) = document.content { try? FileManager.default.removeItem(at: url) }
+            if !hasSaidDiscarded {
+                hasSaidDiscarded = true
+                items.append(Item(content: .discarded))
+            }
+            return
+        }
         switch document.content {
         case .pdf(let url): items.append(Item(content: .document(url)))
         case .notPDF: items.append(Item(content: .refused(tooLarge: false)))
@@ -61,6 +78,7 @@ final class PrintQueue {
             try? FileManager.default.removeItem(at: url)
         }
         items.removeAll { $0.id == item.id }
+        if items.isEmpty { hasSaidDiscarded = false }
     }
 
     /// The connection ended: nothing waits any more, and its documents are
@@ -69,6 +87,7 @@ final class PrintQueue {
         listener?.cancel()
         listener = nil
         items.removeAll()
+        hasSaidDiscarded = false
         if let folder {
             try? FileManager.default.removeItem(at: folder)
         }
@@ -82,6 +101,13 @@ enum PrintRefusal {
     static func title(name: String) -> String {
         "A document from “\(name)” can’t be printed"
     }
+
+    static func discardedTitle(name: String) -> String {
+        "Some documents from “\(name)” weren’t printed"
+    }
+
+    static let discardedExplanation = "More than \(PrintQueue.mostWaiting) were waiting for the print panel, so "
+        + "the rest were thrown away. Print them again once these are done."
 
     static func explanation(tooLarge: Bool) -> String {
         tooLarge

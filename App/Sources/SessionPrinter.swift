@@ -48,7 +48,9 @@ final class SessionPrinter: NSObject {
         case .document(let url):
             showPrintPanel(for: url, item: item)
         case .refused(let tooLarge):
-            showRefusal(tooLarge: tooLarge, item: item)
+            showRefusal(PrintRefusal.title(name: model.target.name), PrintRefusal.explanation(tooLarge: tooLarge))
+        case .discarded:
+            showRefusal(PrintRefusal.discardedTitle(name: model.target.name), PrintRefusal.discardedExplanation)
         }
     }
 
@@ -61,7 +63,7 @@ final class SessionPrinter: NSObject {
                 for: makePrintInfo(), scalingMode: .pageScaleToFit, autoRotate: true
             )
         else {
-            showRefusal(tooLarge: false, item: item)
+            showRefusal(PrintRefusal.title(name: model.target.name), PrintRefusal.explanation(tooLarge: false))
             return
         }
         let title = document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String
@@ -90,11 +92,11 @@ final class SessionPrinter: NSObject {
         finishShown()
     }
 
-    private func showRefusal(tooLarge: Bool, item: PrintQueue.Item) {
+    private func showRefusal(_ title: String, _ explanation: String) {
         let alert = NSAlert()
         alert.alertStyle = .informational
-        alert.messageText = PrintRefusal.title(name: model.target.name)
-        alert.informativeText = PrintRefusal.explanation(tooLarge: tooLarge)
+        alert.messageText = title
+        alert.informativeText = explanation
         alert.addButton(withTitle: "OK")
         alert.beginSheetModal(for: window) { [weak self] _ in
             MainActor.assumeIsolated { self?.finishShown() }
