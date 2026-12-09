@@ -20,7 +20,7 @@ final class PrintQueue {
     /// The most items that wait their turn. Beyond them, a remote computer
     /// that prints without end would fill this Mac's disk and stack up print
     /// panels (#215).
-    static let mostWaiting = 10
+    nonisolated static let mostWaiting = 10
 
     struct Item: Identifiable, Equatable {
         let id = UUID()
