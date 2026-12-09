@@ -463,3 +463,57 @@ jobs:
           name: launch-macos-${{ matrix.macos }}
           path: build/screenshots
           if-no-files-found: warn
+
+  # The test suites on macOS 15, where the code behind #available takes its
+  # other path. The image has no Xcode 26.6, so the newest Xcode 26 there
+  # builds: a different compiler, which is a check in itself. FreeRDP is
+  # built with it too, for arm64 only: its libraries hold LLVM bitcode, which
+  # only the Xcode that made it can link. The integration tests skip, as
+  # nothing starts the test server here. The app itself is not built here:
+  # Xcode 26.3's actool crashes on macOS 15 compiling the .icon (dyld:
+  # CoreMedia symbols missing), so the app's tests stay on macOS 26 (#200).
+  macos-15-tests:
+    name: Test on macOS 15
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the newest Xcode 26
+        id: xcode
+        run: |
+          developer="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          echo "developer-dir=$developer" >> "$GITHUB_OUTPUT"
+          echo "build=$(DEVELOPER_DIR="$developer" xcodebuild -version | awk '/Build version/ { print $3 }')" \
+            >> "$GITHUB_OUTPUT"
+          DEVELOPER_DIR="$developer" xcodebuild -version
+
+      - name: Compute build key
+        id: key
+        env:
+          VISTARA_ARCHS: arm64
+        run: echo "key=$(scripts/build-freerdp.sh --print-key)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore FreeRDP prefix
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/freerdp/prefix
+          key: freerdp-macos15-arm64-xcode${{ steps.xcode.outputs.build }}-${{ steps.key.outputs.key }}
+
+      - name: Build FreeRDP
+        env:
+          DEVELOPER_DIR: ${{ steps.xcode.outputs.developer-dir }}
+          VISTARA_ARCHS: arm64
+        run: scripts/build-freerdp.sh
+
+      - name: Test VistaraCore and RDPKit on macOS 15
+        env:
+          DEVELOPER_DIR: ${{ steps.xcode.outputs.developer-dir }}
+        run: |
+          sw_vers
+          status=0
+          swift test --package-path Packages/VistaraCore || status=1
+          swift test --package-path Packages/RDPKit || status=1
+          exit "$status"

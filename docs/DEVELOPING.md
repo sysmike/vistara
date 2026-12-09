@@ -18,11 +18,14 @@ SDK, its standard controls take on Liquid Glass on macOS 26.
 CI builds and tests on macOS 26. The "Launch on macOS 15" job then starts
 that run's universal release build on macOS 15: it checks that the app
 declares macOS 14.0, that it starts and keeps running, and uploads a
-screenshot of what it drew (`launch-macos-15`). Nothing else runs there, so
-a change behind `#available` is checked on an older system only as far as
-that screenshot shows it. GitHub no longer offers a macOS 14 runner, so no
-run checks macOS 14; try a change that touches older systems' paths on a
-Mac with macOS 14 before a release.
+screenshot of what it drew (`launch-macos-15`). The "Test on macOS 15" job
+runs the VistaraCore and RDPKit tests there, built with the newest Xcode 26
+that runner has, which also builds FreeRDP for it: the libraries hold LLVM
+bitcode, which only the Xcode that made it can link. The integration tests
+skip, as no test server runs there. The app's own tests run only on
+macOS 26: that runner's Xcode cannot compile the app icon on macOS 15. GitHub no longer offers a macOS 14 runner, so no run checks
+macOS 14; try a change that touches older systems' paths on a Mac with
+macOS 14 before a release.
 
 The Xcode project is generated from [`project.yml`](../project.yml) and is not
 committed. Most code lives in local Swift packages under `Packages/`.
