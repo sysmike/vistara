@@ -328,7 +328,12 @@ jobs:
       # the app cannot be built (#200).
       - name: Pack the app's tests
         if: ${{ !cancelled() }}
-        run: ditto -c -k --keepParent build/DerivedData/Build/Products build/app-tests.zip
+        run: |
+          # Only build-for-testing writes the .xctestrun file; all else is built already.
+          xcodebuild build-for-testing -project Vistara.xcodeproj -scheme Vistara -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData -quiet
+          ls build/DerivedData/Build/Products/*.xctestrun
+          ditto -c -k --keepParent build/DerivedData/Build/Products build/app-tests.zip
 
       - name: Upload the app's tests
         if: ${{ !cancelled() }}
@@ -556,6 +561,7 @@ jobs:
           sw_vers
           xcodebuild -version
           ditto -x -k build/app-tests.zip build
-          xctestrun="$(ls build/Products/*.xctestrun | head -1)"
+          xctestrun="$(find build/Products -maxdepth 1 -name '*.xctestrun' | head -1)"
+          [[ -n "$xctestrun" ]] || { echo "error: no .xctestrun in the app's tests" >&2; ls build/Products; exit 1; }
           echo "Running $xctestrun"
           xcodebuild test-without-building -xctestrun "$xctestrun" -destination 'platform=macOS,arch=arm64'
