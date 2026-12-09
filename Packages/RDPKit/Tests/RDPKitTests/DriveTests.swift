@@ -92,7 +92,8 @@ private struct Fixture {
         parent = FileManager.default.temporaryDirectory.appendingPathComponent("vistara-drive-\(UUID())")
         folder = parent.appendingPathComponent("Shared")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(DeviceProbeSuites.DriveIntegrationTests.helloText.utf8).write(to: folder.appendingPathComponent("hello.txt"))
+        let hello = Data(DeviceProbeSuites.DriveIntegrationTests.helloText.utf8)
+        try hello.write(to: folder.appendingPathComponent("hello.txt"))
         try Data("must stay on the Mac".utf8).write(to: parent.appendingPathComponent("outside.txt"))
     }
 
