@@ -147,7 +147,7 @@ struct ConnectionTable: View {
 
     private func hostColumn(ideal: CGFloat) -> some TableColumnContent<Connection, KeyPathComparator<Connection>> {
         TableColumn("Host", value: \Connection.host, comparator: .localizedStandard) { connection in
-            Text(Self.address(of: connection))
+            Text(connection.address)
         }
         .width(min: 100, ideal: max(100, ideal))
     }
@@ -157,10 +157,6 @@ struct ConnectionTable: View {
             Text(LastUsedFormat.string(for: connection.lastConnectedAt))
         }
         .width(min: 80, ideal: 100, max: 120)
-    }
-
-    nonisolated static func address(of connection: Connection) -> String {
-        connection.port == Connection.defaultPort ? connection.host : "\(connection.host):\(connection.port)"
     }
 
     /// The same commands as the menu bar, for the rows clicked.
@@ -228,7 +224,7 @@ struct ConnectionReference: Codable, Transferable {
 
     init(_ connection: Connection) {
         id = connection.id
-        address = ConnectionTable.address(of: connection)
+        address = connection.address
     }
 
     static var transferRepresentation: some TransferRepresentation {

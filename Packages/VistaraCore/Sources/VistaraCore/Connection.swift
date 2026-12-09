@@ -157,3 +157,11 @@ public struct Connection: Identifiable, Codable, Equatable, Sendable, UnknownFie
         modifiedAt = try values.decodeIfPresent(Date.self, forKey: .modifiedAt)
     }
 }
+
+extension Connection {
+    /// The computer's address as the user types it: the host, and the port
+    /// after a colon when it is not 3389, with an IPv6 host in brackets then.
+    public var address: String {
+        RDPFileMapping.joinAddress(host: host, port: port)
+    }
+}

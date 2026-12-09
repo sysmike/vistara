@@ -96,7 +96,7 @@ struct SecuritySettingsView: View {
 
     /// The host alone on the usual port: 3389 for a computer, 443 for a gateway.
     static func address(of certificate: TrustedCertificate) -> String {
-        certificate.port == (certificate.isGateway ? 443 : 3389) ? certificate.host : certificate.id
+        certificate.address
     }
 
     static func accessibilityLabel(of certificate: TrustedCertificate) -> String {
