@@ -82,11 +82,11 @@ enum TestHost {
 
     /// Polls until the server has reported `count` more input events than
     /// `before`, and returns the new ones.
-    static func receivedInput(after before: Int, count: Int) -> [String] {
+    static func receivedInput(after before: Int, count: Int) async -> [String] {
         let deadline = Date().addingTimeInterval(10)
         var received: [String] = []
         while received.count < count, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
+            try? await Task.sleep(for: .milliseconds(50))
             received = Array(receivedInput().dropFirst(before))
         }
         return received
@@ -105,19 +105,27 @@ enum TestHost {
 struct IntegrationTests {
     // MARK: SessionHandle
 
-    @Test func certificateIsRejectedWhenNobodyDecides() throws {
-        let session = try #require(SessionHandle())
-        #expect(session.connect(to: TestHost.target()) == .certificateRejected)
-        #expect(session.copyFramebuffer() == nil)
+    @Test func certificateIsRejectedWhenNobodyDecides() async throws {
+        let outcome = try await onOwnThread { () -> (SessionHandle.ConnectResult, Bool)? in
+            guard let session = SessionHandle() else { return nil }
+            return (session.connect(to: TestHost.target()), session.copyFramebuffer() == nil)
+        }
+        let (result, hasNoPicture) = try #require(outcome)
+        #expect(result == .certificateRejected)
+        #expect(hasNoPicture)
     }
 
-    @Test func certificateDetailsReachTheDecider() throws {
-        let session = try #require(SessionHandle())
-        var seen: [RDPCertificate] = []
-        let result = session.connect(to: TestHost.target()) { certificate in
-            seen.append(certificate)
-            return false
+    @Test func certificateDetailsReachTheDecider() async throws {
+        let outcome = try await onOwnThread { () -> (SessionHandle.ConnectResult, [RDPCertificate])? in
+            guard let session = SessionHandle() else { return nil }
+            var seen: [RDPCertificate] = []
+            let result = session.connect(to: TestHost.target()) { certificate in
+                seen.append(certificate)
+                return false
+            }
+            return (result, seen)
         }
+        let (result, seen) = try #require(outcome)
 
         #expect(result == .certificateRejected)
         let certificate = try #require(seen.first)
@@ -129,24 +137,44 @@ struct IntegrationTests {
         #expect(certificate.previousFingerprint == nil)
     }
 
-    @Test func connectsWithNLAAndReceivesAFramebuffer() throws {
-        let session = try #require(SessionHandle())
-        let result = session.connect(to: TestHost.target()) { _ in true }
-        #expect(result == .connected)
+    /// What a connection showed, read on a thread of its own (#213).
+    private struct Painted: Sendable {
+        var result: SessionHandle.ConnectResult
+        var width: Int
+        var height: Int
+        var paintCount: UInt64
+        var pixels: [UInt8]?
+        /// After disconnecting: no picture, and no more polling.
+        var isGoneAfterDisconnect: Bool
+    }
 
-        // Give the server up to ten seconds to paint.
-        let deadline = Date().addingTimeInterval(10)
-        while session.paintCount == 0, Date() < deadline {
-            guard session.poll(timeoutMilliseconds: 100) else { break }
+    @Test func connectsWithNLAAndReceivesAFramebuffer() async throws {
+        let outcome = try await onOwnThread { () -> Painted? in
+            guard let session = SessionHandle() else { return nil }
+            let result = session.connect(to: TestHost.target()) { _ in true }
+            // Give the server up to ten seconds to paint.
+            let deadline = Date().addingTimeInterval(10)
+            while session.paintCount == 0, Date() < deadline {
+                guard session.poll(timeoutMilliseconds: 100) else { break }
+            }
+            // Let the rest of the first full-screen update arrive.
+            for _ in 0..<10 where session.poll(timeoutMilliseconds: 50) {}
+            var painted = Painted(
+                result: result, width: session.framebufferWidth, height: session.framebufferHeight,
+                paintCount: UInt64(session.paintCount), pixels: session.copyFramebuffer().map { [UInt8]($0) },
+                isGoneAfterDisconnect: false
+            )
+            session.disconnect()
+            painted.isGoneAfterDisconnect = session.copyFramebuffer() == nil && !session.poll(timeoutMilliseconds: 10)
+            return painted
         }
-        // Let the rest of the first full-screen update arrive.
-        for _ in 0..<10 where session.poll(timeoutMilliseconds: 50) {}
+        let painted = try #require(outcome)
+        #expect(painted.result == .connected)
+        #expect(painted.width == 1024)
+        #expect(painted.height == 768)
+        #expect(painted.paintCount > 0)
 
-        #expect(session.framebufferWidth == 1024)
-        #expect(session.framebufferHeight == 768)
-        #expect(session.paintCount > 0)
-
-        let pixels = try #require(session.copyFramebuffer())
+        let pixels = try #require(painted.pixels)
         #expect(pixels.count == 1024 * 768 * 4)
         if TestHost.isTestServer {
             // The test server shows one solid colour: blue 0x99, green 0x66, red 0x33.
@@ -154,15 +182,14 @@ struct IntegrationTests {
             #expect(Array(pixels.suffix(4).prefix(3)) == [0x99, 0x66, 0x33])
         }
 
-        session.disconnect()
-        #expect(session.copyFramebuffer() == nil)
-        #expect(!session.poll(timeoutMilliseconds: 10))
+        #expect(painted.isGoneAfterDisconnect)
     }
 
     @Test(.enabled(if: TestHost.allowsFailedLogins, TestHost.failedLoginsNote))
-    func wrongPasswordIsAnAuthenticationFailure() throws {
-        let session = try #require(SessionHandle())
-        let result = session.connect(to: TestHost.target(password: "not the password")) { _ in true }
+    func wrongPasswordIsAnAuthenticationFailure() async throws {
+        let result = try await onOwnThread { () -> SessionHandle.ConnectResult? in
+            SessionHandle()?.connect(to: TestHost.target(password: "not the password")) { _ in true }
+        }
 
         #expect(result == .authenticationFailed)
     }
@@ -248,7 +275,7 @@ struct IntegrationTests {
             guard case .connected = state else { return }
             session.send([.lockState([.capsLock, .numLock])] + RDPInputEvent.tap(keyA))
             session.send(RDPInputEvent.controlAltDelete)
-            received = TestHost.receivedInput(after: before, count: expected.count)
+            received = await TestHost.receivedInput(after: before, count: expected.count)
             session.disconnect()
         }
         #expect(received == expected)
@@ -286,7 +313,7 @@ struct IntegrationTests {
                 .pointerMove(x: 10, y: 10), .pointerMove(x: 20, y: 20), .pointerMove(x: 300, y: 200)
             ]
             session.send(events)
-            received = TestHost.receivedInput(after: before, count: expected.count)
+            received = await TestHost.receivedInput(after: before, count: expected.count)
             session.disconnect()
         }
         #expect(received == expected)
@@ -300,7 +327,7 @@ struct IntegrationTests {
             guard case .connected = state else { return }
             let deadline = Date().addingTimeInterval(10)
             while cursor == nil, Date() < deadline {
-                Thread.sleep(forTimeInterval: 0.05)
+                try? await Task.sleep(for: .milliseconds(50))
                 cursor = session.framebuffer.takeCursor()
             }
             session.disconnect()
@@ -335,28 +362,28 @@ struct IntegrationTests {
         var restored = (width: 0, height: 0)
 
         /// Waits until the framebuffer has the given size.
-        func waitForSize(_ width: Int, _ height: Int) -> (width: Int, height: Int) {
+        func waitForSize(_ width: Int, _ height: Int) async -> (width: Int, height: Int) {
             let deadline = Date().addingTimeInterval(10)
             while session.framebuffer.size != (width, height), Date() < deadline {
-                Thread.sleep(forTimeInterval: 0.05)
+                try? await Task.sleep(for: .milliseconds(50))
             }
             return session.framebuffer.size
         }
 
         let states = await runToEnd(session) { state, session in
             guard case .connected = state else { return }
-            _ = waitForSize(1024, 768)
+            _ = await waitForSize(1024, 768)
             // Two requests at once: only the second is worth sending.
             session.send([
                 .desktopSize(width: 640, height: 480, scalePercent: 100),
                 .desktopSize(width: 800, height: 600, scalePercent: 200)
             ])
-            resized = waitForSize(800, 600)
-            requests = TestHost.receivedInput(after: before, count: 1)
+            resized = await waitForSize(800, 600)
+            requests = await TestHost.receivedInput(after: before, count: 1)
 
             // Back to the size the other tests expect.
             session.send([.desktopSize(width: 1024, height: 768, scalePercent: 100)])
-            restored = waitForSize(1024, 768)
+            restored = await waitForSize(1024, 768)
             session.disconnect()
         }
 

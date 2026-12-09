@@ -117,22 +117,26 @@ struct DriveIntegrationTests {
 
     /// Connects sharing `folders` and runs until the server is done with all
     /// of them, or `seconds` have passed.
-    private func share(_ folders: [RDPSharedFolder], seconds: TimeInterval = 20) throws {
-        let handle = try #require(SessionHandle())
-        var target = TestHost.target()
-        target.sharedFolders = folders
-        #expect(handle.connect(to: target) { _ in true } == .connected)
-        defer { handle.disconnect() }
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
-            if !folders.isEmpty, folders.allSatisfy({ DriveReport(name: $0.name).isDone }) { break }
+    private func share(_ folders: [RDPSharedFolder], seconds: TimeInterval = 20) async throws {
+        let result = try await onOwnThread { () -> SessionHandle.ConnectResult? in
+            guard let handle = SessionHandle() else { return nil }
+            var target = TestHost.target()
+            target.sharedFolders = folders
+            let result = handle.connect(to: target) { _ in true }
+            defer { handle.disconnect() }
+            let deadline = Date().addingTimeInterval(seconds)
+            while Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
+                if !folders.isEmpty, folders.allSatisfy({ DriveReport(name: $0.name).isDone }) { break }
+            }
+            return result
         }
+        #expect(result == .connected)
     }
 
-    @Test func theRemoteComputerReadsAndWritesASharedFolder() throws {
+    @Test func theRemoteComputerReadsAndWritesASharedFolder() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        try share([fixture.shared()])
+        try await share([fixture.shared()])
 
         let report = DriveReport(name: fixture.name)
         #expect(report.isDone)
@@ -143,10 +147,10 @@ struct DriveIntegrationTests {
         #expect(fixture.writtenByServer == "written by the test server")
     }
 
-    @Test func nothingOutsideTheFolderCanBeReached() throws {
+    @Test func nothingOutsideTheFolderCanBeReached() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        try share([fixture.shared()])
+        try await share([fixture.shared()])
 
         let report = DriveReport(name: fixture.name)
         #expect(report.isDone)
@@ -155,11 +159,11 @@ struct DriveIntegrationTests {
         #expect(report.escapeData == nil)
     }
 
-    @Test func aReadOnlyFolderCanBeReadButNotChanged() throws {
+    @Test func aReadOnlyFolderCanBeReadButNotChanged() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let refusedBefore = SessionHandle.refusedDriveRequests
-        try share([fixture.shared(readOnly: true)])
+        try await share([fixture.shared(readOnly: true)])
 
         let report = DriveReport(name: fixture.name)
         #expect(report.isDone)
@@ -171,7 +175,7 @@ struct DriveIntegrationTests {
         #expect(SessionHandle.refusedDriveRequests > refusedBefore)
     }
 
-    @Test func onlyTheChosenFoldersAreShared() throws {
+    @Test func onlyTheChosenFoldersAreShared() async throws {
         let first = try Fixture()
         let second = try Fixture()
         defer {
@@ -179,13 +183,13 @@ struct DriveIntegrationTests {
             second.remove()
         }
         let before = DriveReport.logLines().count
-        try share([first.shared(), second.shared(readOnly: true)])
+        try await share([first.shared(), second.shared(readOnly: true)])
         #expect(Set(DriveReport.announcedNames(skipping: before)) == [first.name, second.name])
     }
 
-    @Test func withoutFoldersNothingIsShared() throws {
+    @Test func withoutFoldersNothingIsShared() async throws {
         let before = DriveReport.logLines().count
-        try share([], seconds: 3)
+        try await share([], seconds: 3)
         #expect(DriveReport.announcedNames(skipping: before).isEmpty)
     }
 }

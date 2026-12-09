@@ -57,7 +57,7 @@ struct LoggingIntegrationTests {
     /// names readers and shows what cards sent, at every level up to trace.
     /// Its lines arrive withheld, with only where they came from.
     @Test(.enabled(if: TestHost.isTestServer, "Needs the test server's smart card probe"))
-    func noLogLineHoldsAReadersNameOrTheCardsCertificate() throws {
+    func noLogLineHoldsAReadersNameOrTheCardsCertificate() async throws {
         let fixture = try #require(SmartCardFixture.shared, "openssl could not make a test card")
         let capture = LogCapture()
         RDPLogging.setFreeRDPLevel(.trace)
@@ -67,16 +67,20 @@ struct LoggingIntegrationTests {
             RDPLogging.setFreeRDPLevel(.warning)
         }
         let before = FileClipboardIntegrationTests.serverLog().count
-        let handle = try #require(SessionHandle())
         var target = TestHost.target()
         target.usesSmartCards = true
         target.emulatedSmartCard = fixture.card
-        #expect(handle.connect(to: target) { _ in true } == .connected)
-        let deadline = Date().addingTimeInterval(20)
-        while Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
-            if SmartCardIntegrationTests.cardLines(after: before).contains("done") { break }
+        let result = try await onOwnThread { () -> SessionHandle.ConnectResult? in
+            guard let handle = SessionHandle() else { return nil }
+            let result = handle.connect(to: target) { _ in true }
+            let deadline = Date().addingTimeInterval(20)
+            while Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
+                if SmartCardIntegrationTests.cardLines(after: before).contains("done") { break }
+            }
+            handle.disconnect()
+            return result
         }
-        handle.disconnect()
+        #expect(result == .connected)
 
         // The certificate was read, so the card was used.
         let read = "certificate sha256=\(fixture.fingerprint)"

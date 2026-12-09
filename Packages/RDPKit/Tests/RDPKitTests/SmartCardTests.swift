@@ -26,30 +26,35 @@ struct SmartCardIntegrationTests {
     /// Connects with `target` and polls until `isDone` or `seconds` have
     /// passed, then reads what the shim counted before disconnecting.
     private func run(
-        _ target: SessionHandle.Target, seconds: TimeInterval = 20, until isDone: () -> Bool
-    ) throws -> Outcome {
-        let handle = try #require(SessionHandle())
-        #expect(handle.connect(to: target) { _ in true } == .connected)
-        defer { handle.disconnect() }
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
-            if isDone() { break }
+        _ target: SessionHandle.Target, seconds: TimeInterval = 20, until isDone: @escaping @Sendable () -> Bool
+    ) async throws -> Outcome {
+        let outcome = try await onOwnThread { () -> (SessionHandle.ConnectResult, Outcome)? in
+            guard let handle = SessionHandle() else { return nil }
+            let result = handle.connect(to: target) { _ in true }
+            defer { handle.disconnect() }
+            let deadline = Date().addingTimeInterval(seconds)
+            while Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
+                if isDone() { break }
+            }
+            // Long enough for the shim to count the answer that ended the run.
+            let settle = Date().addingTimeInterval(0.5)
+            while Date() < settle, handle.poll(timeoutMilliseconds: 100) {
+                _ = handle.smartCardStatus
+            }
+            return (result, Outcome(status: handle.smartCardStatus, given: handle.settingsGiven))
         }
-        // Long enough for the shim to count the answer that ended the run.
-        let settle = Date().addingTimeInterval(0.5)
-        while Date() < settle, handle.poll(timeoutMilliseconds: 100) {
-            _ = handle.smartCardStatus
-        }
-        return Outcome(status: handle.smartCardStatus, given: handle.settingsGiven)
+        let (result, seen) = try #require(outcome)
+        #expect(result == .connected)
+        return seen
     }
 
-    @Test func theServerListsTheEmulatedCardAndReadsItsCertificate() throws {
+    @Test func theServerListsTheEmulatedCardAndReadsItsCertificate() async throws {
         let fixture = try #require(SmartCardFixture.shared, "openssl could not make a test card")
         let before = FileClipboardIntegrationTests.serverLog().count
         var target = TestHost.target()
         target.usesSmartCards = true
         target.emulatedSmartCard = fixture.card
-        let outcome = try run(target) { Self.cardLines(after: before).contains("done") }
+        let outcome = try await run(target) { Self.cardLines(after: before).contains("done") }
 
         let lines = Self.cardLines(after: before)
         #expect(lines.contains("announced"))
@@ -68,7 +73,7 @@ struct SmartCardIntegrationTests {
         #expect(outcome.status.readersListed == 1)
     }
 
-    @Test func withoutSmartCardsNoSmartCardDeviceIsAnnounced() throws {
+    @Test func withoutSmartCardsNoSmartCardDeviceIsAnnounced() async throws {
         // A shared folder, so the device redirection channel is there to
         // announce devices on.
         let folder = try ScratchFolder()
@@ -77,7 +82,7 @@ struct SmartCardIntegrationTests {
         let before = FileClipboardIntegrationTests.serverLog().count
         var target = TestHost.target()
         target.sharedFolders = [RDPSharedFolder(name: name, path: folder.url.path, isReadOnly: true)]
-        let outcome = try run(target) { DriveReport(name: name).isDone }
+        let outcome = try await run(target) { DriveReport(name: name).isDone }
 
         #expect(DriveReport(name: name).isAnnounced)
         #expect(Self.cardLines(after: before).isEmpty)

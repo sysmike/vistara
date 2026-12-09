@@ -47,58 +47,78 @@ struct ClipboardIntegrationTests {
         }
     }
 
-    private func handle(sharing: Bool) throws -> SessionHandle {
-        let handle = try #require(SessionHandle())
-        var target = TestHost.target()
-        target.sharesClipboard = sharing
-        #expect(handle.connect(to: target) { _ in true } == .connected)
-        return handle
-    }
-
-    @Test func theServersTextArrivesWithMacLineEndings() throws {
-        let handle = try handle(sharing: true)
-        defer { handle.disconnect() }
+    /// What a session saw of the clipboard, on a thread of its own (#213).
+    private struct Seen: Sendable {
+        var result: SessionHandle.ConnectResult
         var received: String?
-        let deadline = Date().addingTimeInterval(10)
-        while received == nil, Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
-            received = handle.takeRemoteClipboardText()
-        }
-        #expect(received == Self.serverText)
-        #expect(handle.clipboardConnected)
+        var clipboardConnected: Bool
+        var bytesSent: UInt64
     }
 
-    @Test func textFromTheMacReachesTheServerWithWindowsLineEndings() async {
+    /// Connects, offers `text` if given, and polls for `seconds`, or until
+    /// the server's text arrives when `untilReceived`.
+    private func watch(
+        sharing: Bool, offering text: String? = nil, seconds: TimeInterval, untilReceived: Bool
+    ) async throws -> Seen {
+        let seen = try await onOwnThread { () -> Seen? in
+            guard let handle = SessionHandle() else { return nil }
+            var target = TestHost.target()
+            target.sharesClipboard = sharing
+            let result = handle.connect(to: target) { _ in true }
+            defer { handle.disconnect() }
+            if let text { _ = handle.send(.clipboardText(text)) }
+            var received: String?
+            let deadline = Date().addingTimeInterval(seconds)
+            while !(untilReceived && received != nil), Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
+                received = received ?? handle.takeRemoteClipboardText()
+            }
+            return Seen(
+                result: result, received: received, clipboardConnected: handle.clipboardConnected,
+                bytesSent: handle.clipboardBytesSent
+            )
+        }
+        let outcome = try #require(seen)
+        #expect(outcome.result == .connected)
+        return outcome
+    }
+
+    @Test func theServersTextArrivesWithMacLineEndings() async throws {
+        let seen = try await watch(sharing: true, seconds: 10, untilReceived: true)
+        #expect(seen.received == Self.serverText)
+        #expect(seen.clipboardConnected)
+    }
+
+    @Test func textFromTheMacReachesTheServerWithWindowsLineEndings() async throws {
         let before = Self.textsTheServerReceived().count
         var configuration = TestHost.configuration
         configuration.sharesClipboard = true
         let session = RDPSession(configuration: configuration, delegate: TestHost.delegate())
-        var received: [String] = []
-        _ = await runToEnd(session) { state, session in
-            guard case .connected = state else { return }
-            session.send([.clipboardText("Héllo, Welt ✓\nzweite Zeile")])
-            let deadline = Date().addingTimeInterval(10)
-            while received.isEmpty, Date() < deadline {
-                Thread.sleep(forTimeInterval: 0.05)
-                received = Array(Self.textsTheServerReceived().dropFirst(before))
-            }
-            session.disconnect()
+        session.start()
+        var states = session.states.makeAsyncIterator()
+        while let state = await states.next() {
+            if case .connected = state { break }
         }
+        session.send([.clipboardText("Héllo, Welt ✓\nzweite Zeile")])
+        // Waiting sleeps instead of blocking a thread other tests need (#213).
+        var received: [String] = []
+        let deadline = Date().addingTimeInterval(10)
+        while received.isEmpty, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            received = Array(Self.textsTheServerReceived().dropFirst(before))
+        }
+        session.disconnect()
+        while await states.next() != nil {}
         #expect(received == ["Héllo, Welt ✓\r\nzweite Zeile"])
     }
 
-    @Test func withSharingOffNothingPassesEitherWay() throws {
+    @Test func withSharingOffNothingPassesEitherWay() async throws {
         let before = Self.textsTheServerReceived().count
-        let handle = try handle(sharing: false)
-        defer { handle.disconnect() }
-        _ = handle.send(.clipboardText("must not leave the Mac"))
-        var received: String?
-        let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
-            received = received ?? handle.takeRemoteClipboardText()
-        }
-        #expect(!handle.clipboardConnected)
-        #expect(handle.clipboardBytesSent == 0)
-        #expect(received == nil)
+        let seen = try await watch(
+            sharing: false, offering: "must not leave the Mac", seconds: 3, untilReceived: false
+        )
+        #expect(!seen.clipboardConnected)
+        #expect(seen.bytesSent == 0)
+        #expect(seen.received == nil)
         #expect(Self.textsTheServerReceived().count == before)
     }
 }

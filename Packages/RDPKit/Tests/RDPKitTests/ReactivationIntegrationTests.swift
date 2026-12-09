@@ -18,13 +18,13 @@ extension IntegrationTests {
         var hidden = (stayed: false, suppressed: false)
         _ = await runToEnd(session) { state, session in
             guard case .connected = state else { return }
-            _ = MonitorIntegrationTests.waitForSize(session, 1024, 768)
+            _ = await MonitorIntegrationTests.waitForSize(session, 1024, 768)
             session.send([.desktopSize(width: 800, height: 600, scalePercent: 100)])
-            resized = MonitorIntegrationTests.waitForSize(session, 800, 600)
-            hidden = Self.connectHidden()
+            resized = await MonitorIntegrationTests.waitForSize(session, 800, 600)
+            hidden = (try? await onOwnThread { Self.connectHidden() }) ?? (false, false)
             // Restored, as other tests expect 1024 x 768.
             session.send([.desktopSize(width: 1024, height: 768, scalePercent: 100)])
-            _ = MonitorIntegrationTests.waitForSize(session, 1024, 768)
+            _ = await MonitorIntegrationTests.waitForSize(session, 1024, 768)
             session.disconnect()
         }
         #expect(resized.width == 800 && resized.height == 600)
