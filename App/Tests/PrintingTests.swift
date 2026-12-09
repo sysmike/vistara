@@ -100,11 +100,50 @@ struct PrintingTests {
         #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
 
+    /// A remote computer that prints without end: ten wait their turn, the
+    /// rest are thrown away with their files, and the window says so once
+    /// until nothing waits any more (#215).
+    @Test
+    func beyondTenWaitingTheRestAreThrownAwayAndSaidOnce() throws {
+        let model = makeModel()
+        let printing = model.printQueue.makePrinting()
+        func printDocument(_ index: Int) throws -> URL {
+            let url = printing.folder.appendingPathComponent("job-\(index)")
+            try Self.samplePDF().write(to: url)
+            model.printQueue.add(RDPPrintedDocument(content: .pdf(url), size: 1))
+            return url
+        }
+        let urls = try (0..<13).map(printDocument)
+        model.printQueue.add(RDPPrintedDocument(content: .notPDF, size: 16))
+
+        #expect(urls.prefix(PrintQueue.mostWaiting).allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        let thrownAway = urls.dropFirst(PrintQueue.mostWaiting)
+        #expect(!thrownAway.contains { FileManager.default.fileExists(atPath: $0.path) })
+        var shown: [PrintQueue.Content] = []
+        while let next = model.printQueue.next {
+            shown.append(next.content)
+            model.printQueue.finish(next)
+        }
+        #expect(shown == urls.prefix(PrintQueue.mostWaiting).map { .document($0) } + [.discarded])
+
+        // Once nothing waits, a new flood is said again.
+        for index in 20..<(21 + PrintQueue.mostWaiting) { _ = try printDocument(index) }
+        var notices = 0
+        while let next = model.printQueue.next {
+            if next.content == .discarded { notices += 1 }
+            model.printQueue.finish(next)
+        }
+        #expect(notices == 1)
+    }
+
     @Test
     func refusalsSayWhatHappenedAndWhatToDo() {
         #expect(PrintRefusal.title(name: "Build Server") == "A document from “Build Server” can’t be printed")
         #expect(PrintRefusal.explanation(tooLarge: true) == "It’s larger than 512 MB, the most Vistara takes.")
         #expect(PrintRefusal.explanation(tooLarge: false).contains("“Vistara”"))
+        let discarded = PrintRefusal.discardedTitle(name: "Build Server")
+        #expect(discarded == "Some documents from “Build Server” weren’t printed")
+        #expect(PrintRefusal.discardedExplanation.hasPrefix("More than 10 were waiting"))
     }
 
     // MARK: The print panel
