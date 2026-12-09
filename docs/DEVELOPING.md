@@ -20,8 +20,9 @@ that run's universal release build on macOS 15: it checks that the app
 declares macOS 14.0, that it starts and keeps running, and uploads a
 screenshot of what it drew (`launch-macos-15`). The "Test on macOS 15" job
 runs the VistaraCore, RDPKit, and app tests there, built with the newest
-Xcode 26 that runner has; the integration tests skip, as no test server
-runs there. GitHub no longer offers a macOS 14 runner, so no run checks
+Xcode 26 that runner has, which also builds FreeRDP for it: the libraries
+hold LLVM bitcode, which only the Xcode that made it can link. The
+integration tests skip, as no test server runs there. GitHub no longer offers a macOS 14 runner, so no run checks
 macOS 14; try a change that touches older systems' paths on a Mac with
 macOS 14 before a release.
 
