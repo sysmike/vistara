@@ -1,7 +1,8 @@
 name: Upstream watch
 
 # Once a day, opens an issue when FreeRDP tags a new 3.x release or OpenSSL a
-# new release on the pinned line. On pull requests that change the watch, it
+# new release on the pinned line, and once when the macOS 15 runner offers
+# the Xcode CI pins (#200). On pull requests that change the watch, it
 # only says what it would open. See docs/UPDATING-FREERDP.md.
 
 on:
@@ -18,7 +19,7 @@ permissions:
 
 jobs:
   watch:
-    name: Check for new FreeRDP and OpenSSL releases
+    name: Check for new FreeRDP and OpenSSL releases, and the macOS 15 Xcode
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

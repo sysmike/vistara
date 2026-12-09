@@ -2,8 +2,10 @@
 #
 # Compares the pinned FreeRDP and OpenSSL releases with the newest upstream
 # ones (FreeRDP 3.x; OpenSSL on the pinned release line, such as 3.5) and
-# opens an issue for each newer release, once. Used by the scheduled
-# upstream-watch workflow; needs gh with access to the repository.
+# opens an issue for each newer release, once. Also opens one, once, when
+# GitHub's macOS 15 runner offers the Xcode CI pins, so the app's tests can
+# run there (#200). Used by the scheduled upstream-watch workflow; needs gh
+# with access to the repository.
 #
 # Environment:
 #   VISTARA_WATCH_DRY_RUN=1   say what would be opened, open nothing
@@ -70,9 +72,53 @@ openssl_line="${openssl_pinned%.*}"
 freerdp_latest="$(newest FreeRDP/FreeRDP '^(3\.[0-9]+\.[0-9]+)$')"
 openssl_latest="$(newest openssl/openssl "^openssl-(${openssl_line//./\\.}\\.[0-9]+)\$")"
 
+# The Xcode versions on the newest macOS 15 runner image, one per line.
+macos15_xcodes() {
+  local tag
+  tag="$(gh api "repos/actions/runner-images/releases?per_page=100" --jq '.[].tag_name' |
+    grep -E '^macos-15-arm64/[0-9.]+$' | sort -V | tail -1)"
+  [[ -n "$tag" ]] || return 0
+  gh api "repos/actions/runner-images/contents/images/macos/macos-15-arm64-Readme.md?ref=$tag" \
+    -H "Accept: application/vnd.github.raw" |
+    awk '/^### Xcode/ { table = 1; next } /^#/ { table = 0 } table && /^\| [0-9]/ { print $2 }'
+}
+
+# Says when the macOS 15 runner can build with the pinned Xcode, once.
+report_xcode() {
+  local pinned
+  pinned="$(sed -nE 's/^ *XCODE_VERSION: "([0-9.]+)".*/\1/p' "$ROOT/.github/workflows/ci.yml" | head -1)"
+  [[ -n "$pinned" ]] || { echo "error: no XCODE_VERSION in ci.yml" >&2; return 1; }
+  local versions
+  versions="$(macos15_xcodes)"
+  if [[ -z "$versions" ]]; then
+    echo "error: found no Xcode list for the macOS 15 runner" >&2
+    return 1
+  fi
+  if ! grep -qxF "$pinned" <<<"$versions"; then
+    echo "macOS 15 runner: no Xcode $pinned yet ($(tr '\n' ' ' <<<"$versions"))"
+    return 0
+  fi
+  local title="ci: the macOS 15 runner has Xcode $pinned"
+  local existing
+  existing="$(gh issue list --state all --search "\"$title\" in:title" --json number --jq 'length')"
+  if [[ "$existing" != "0" ]]; then
+    echo "macOS 15 runner: has Xcode $pinned; an issue already exists"
+    return 0
+  fi
+  local body="GitHub's macos-15 runner image now offers Xcode $pinned, the version CI pins. The app's own tests can now run on macOS 15: see #200 for the two ways that failed on older Xcode.
+
+Opened by the upstream-watch workflow."
+  if [[ "${VISTARA_WATCH_DRY_RUN:-0}" == "1" ]]; then
+    echo "macOS 15 runner: has Xcode $pinned; would open \"$title\""
+  else
+    gh issue create --title "$title" --body "$body"
+  fi
+}
+
 status=0
 report FreeRDP "$freerdp_pinned" "$freerdp_latest" \
   "https://github.com/FreeRDP/FreeRDP/releases/tag/$freerdp_latest" || status=1
 report OpenSSL "$openssl_pinned" "$openssl_latest" \
   "https://github.com/openssl/openssl/releases/tag/openssl-$openssl_latest" || status=1
+report_xcode || status=1
 exit $status
