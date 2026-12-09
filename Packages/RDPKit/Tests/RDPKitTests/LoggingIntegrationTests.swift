@@ -3,26 +3,26 @@ import Testing
 
 @testable import RDPKit
 
+/// Collects FreeRDP's log lines as they reach the unified log.
+private final class LogCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [(RDPLogging.FreeRDPLevel, String)] = []
+
+    func append(_ level: RDPLogging.FreeRDPLevel, _ line: String) {
+        lock.withLock { lines.append((level, line)) }
+    }
+
+    var all: [(RDPLogging.FreeRDPLevel, String)] {
+        lock.withLock { lines }
+    }
+}
+
 extension DeviceProbeSuites {
     /// What FreeRDP writes to the log during real connections.
     @Suite(
         .serialized, .enabled(if: TestHost.isConfigured, "Set VISTARA_TEST_RDP_HOST to run"), .timeLimit(.minutes(2))
     )
     struct LoggingIntegrationTests {
-        /// Collects FreeRDP's log lines as they reach the unified log.
-        private final class LogCapture: @unchecked Sendable {
-            private let lock = NSLock()
-            private var lines: [(RDPLogging.FreeRDPLevel, String)] = []
-
-            func append(_ level: RDPLogging.FreeRDPLevel, _ line: String) {
-                lock.withLock { lines.append((level, line)) }
-            }
-
-            var all: [(RDPLogging.FreeRDPLevel, String)] {
-                lock.withLock { lines }
-            }
-        }
-
         @Test func aRefusedAFailedAndASuccessfulLoginLogNoHostUserOrPassword() async {
             let capture = LogCapture()
             RDPLogging.setFreeRDPLevel(.debug)

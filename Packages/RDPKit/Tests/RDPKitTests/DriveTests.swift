@@ -81,40 +81,40 @@ struct DriveReport {
     }
 }
 
+/// A folder with hello.txt in it, and outside.txt next to the folder.
+private struct Fixture {
+    let name: String
+    let folder: URL
+    let parent: URL
+
+    init() throws {
+        name = "VT" + UUID().uuidString.prefix(6)
+        parent = FileManager.default.temporaryDirectory.appendingPathComponent("vistara-drive-\(UUID())")
+        folder = parent.appendingPathComponent("Shared")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(DeviceProbeSuites.DriveIntegrationTests.helloText.utf8).write(to: folder.appendingPathComponent("hello.txt"))
+        try Data("must stay on the Mac".utf8).write(to: parent.appendingPathComponent("outside.txt"))
+    }
+
+    func shared(readOnly: Bool = false) -> RDPSharedFolder {
+        RDPSharedFolder(name: name, path: folder.path, isReadOnly: readOnly)
+    }
+
+    var writtenByServer: String? {
+        try? String(contentsOf: folder.appendingPathComponent("from-server.txt"), encoding: .utf8)
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: parent)
+    }
+}
+
 extension DeviceProbeSuites {
     /// Shared folders against the test server.
     @Suite(.serialized, .enabled(if: TestHost.isTestServer, "Needs the test server from scripts/run-test-server.sh"),
            .timeLimit(.minutes(2)))
     struct DriveIntegrationTests {
         static let helloText = "Hello from the Mac ✓\n"
-
-        /// A folder with hello.txt in it, and outside.txt next to the folder.
-        private struct Fixture {
-            let name: String
-            let folder: URL
-            let parent: URL
-
-            init() throws {
-                name = "VT" + UUID().uuidString.prefix(6)
-                parent = FileManager.default.temporaryDirectory.appendingPathComponent("vistara-drive-\(UUID())")
-                folder = parent.appendingPathComponent("Shared")
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try Data(DriveIntegrationTests.helloText.utf8).write(to: folder.appendingPathComponent("hello.txt"))
-                try Data("must stay on the Mac".utf8).write(to: parent.appendingPathComponent("outside.txt"))
-            }
-
-            func shared(readOnly: Bool = false) -> RDPSharedFolder {
-                RDPSharedFolder(name: name, path: folder.path, isReadOnly: readOnly)
-            }
-
-            var writtenByServer: String? {
-                try? String(contentsOf: folder.appendingPathComponent("from-server.txt"), encoding: .utf8)
-            }
-
-            func remove() {
-                try? FileManager.default.removeItem(at: parent)
-            }
-        }
 
         /// Connects sharing `folders` and runs until the server is done with all
         /// of them, or `seconds` have passed.

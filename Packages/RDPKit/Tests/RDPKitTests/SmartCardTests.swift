@@ -3,6 +3,11 @@ import Testing
 
 @testable import RDPKit
 
+private struct Outcome {
+    var status: SessionHandle.SmartCardStatus
+    var given: SessionHandle.GivenSettings
+}
+
 extension DeviceProbeSuites {
     /// Smart cards against the test server (docs/DESIGN.md, Smart cards). For
     /// each smart card device a client announces, the server lists the readers,
@@ -17,11 +22,6 @@ extension DeviceProbeSuites {
                 guard let marker = line.range(of: "vistara-smartcard ") else { return nil }
                 return String(line[marker.upperBound...])
             }
-        }
-
-        private struct Outcome {
-            var status: SessionHandle.SmartCardStatus
-            var given: SessionHandle.GivenSettings
         }
 
         /// Connects with `target` and polls until `isDone` or `seconds` have
