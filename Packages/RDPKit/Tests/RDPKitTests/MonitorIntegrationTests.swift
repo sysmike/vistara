@@ -54,34 +54,53 @@ struct MonitorIntegrationTests {
         }
         return session.framebuffer.size
     }
-
-    @Test func aTwoMonitorConnectionArrivesAsTwoMonitors() async {
-        let before = Self.monitorsTheServerSaw(via: "connect").count
-        var configuration = TestHost.configuration
-        configuration.monitors = [Self.primary, RDPMonitor(x: 1024, y: 0, width: 800, height: 600, isPrimary: false)]
-        let session = RDPSession(configuration: configuration, delegate: TestHost.delegate())
-        let states = await runToEnd(session) { state, session in
-            if case .connected = state { session.disconnect() }
-        }
-        #expect(states.contains { $0.kind == "connected" })
-        let seen = Self.monitorsTheServerSaw(via: "connect").dropFirst(before)
-        #expect(seen.contains("index=0 left=0 top=0 width=1024 height=768 primary=1 scale=100"), "\(seen)")
-        #expect(seen.contains("index=1 left=1024 top=0 width=800 height=600 primary=0 scale=100"), "\(seen)")
-    }
-
-    @Test func aSingleMonitorConnectionAnnouncesNoMonitors() async {
-        let before = Self.monitorsTheServerSaw(via: "connect").count
-        let session = RDPSession(configuration: TestHost.configuration, delegate: TestHost.delegate())
-        _ = await runToEnd(session) { state, session in
-            if case .connected = state { session.disconnect() }
-        }
-        #expect(Self.monitorsTheServerSaw(via: "connect").count == before)
-    }
 }
 
 /// In the serialized suite that also resizes the test server's screen, so
 /// that the two never overlap.
 extension IntegrationTests {
+    /// Waits until the server has logged `count` monitors connecting after
+    /// the first `before`, and returns those it logged.
+    private static func monitorsConnecting(after before: Int, count: Int) async -> [String] {
+        let deadline = Date().addingTimeInterval(5)
+        var seen = Array(MonitorIntegrationTests.monitorsTheServerSaw(via: "connect").dropFirst(before))
+        while seen.count < count, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+            seen = Array(MonitorIntegrationTests.monitorsTheServerSaw(via: "connect").dropFirst(before))
+        }
+        return seen
+    }
+
+    /// Here, not in MonitorIntegrationTests: a desktop of two monitors
+    /// differs from the test server's screen, which the server then resizes,
+    /// so it must not overlap the other tests that resize it (#219).
+    @Test(.enabled(if: TestHost.isTestServer, "Reads the test server's log"))
+    func aTwoMonitorConnectionArrivesAsTwoMonitors() async {
+        let before = MonitorIntegrationTests.monitorsTheServerSaw(via: "connect").count
+        var configuration = TestHost.configuration
+        configuration.monitors = [
+            MonitorIntegrationTests.primary, RDPMonitor(x: 1024, y: 0, width: 800, height: 600, isPrimary: false)
+        ]
+        let session = RDPSession(configuration: configuration, delegate: TestHost.delegate())
+        let states = await runToEnd(session) { state, session in
+            if case .connected = state { session.disconnect() }
+        }
+        #expect(states.contains { $0.kind == "connected" })
+        let seen = await Self.monitorsConnecting(after: before, count: 2)
+        #expect(seen.contains("index=0 left=0 top=0 width=1024 height=768 primary=1 scale=100"), "\(seen)")
+        #expect(seen.contains("index=1 left=1024 top=0 width=800 height=600 primary=0 scale=100"), "\(seen)")
+    }
+
+    @Test(.enabled(if: TestHost.isTestServer, "Reads the test server's log"))
+    func aSingleMonitorConnectionAnnouncesNoMonitors() async {
+        let before = MonitorIntegrationTests.monitorsTheServerSaw(via: "connect").count
+        let session = RDPSession(configuration: TestHost.configuration, delegate: TestHost.delegate())
+        _ = await runToEnd(session) { state, session in
+            if case .connected = state { session.disconnect() }
+        }
+        #expect(MonitorIntegrationTests.monitorsTheServerSaw(via: "connect").count == before)
+    }
+
     /// A monitor to the left of the primary: the desktop becomes their
     /// bounding box. Restored afterwards, as other tests expect 1024 x 768.
     @Test(.enabled(if: TestHost.isTestServer, "Reads the test server's log"))
