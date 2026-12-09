@@ -1,6 +1,6 @@
 --- a/channels/rdpdr/server/rdpdr_main.c
 +++ b/channels/rdpdr/server/rdpdr_main.c
-@@ -3453,11 +3453,14 @@
+@@ -3526,11 +3526,14 @@
  	           ", ioStatus=0x%" PRIx32 "",
  	           deviceId, completionId, ioStatus);
  
@@ -8,7 +8,7 @@
 +	/* Vistara test server: [MS-RDPEFS] 2.2.1.5.1 lets a client leave out
 +	 * Information, as FreeRDP's printer does. */
 +	if (!Stream_CheckAndLogRequiredLengthWLog(priv->log, s, 4))
- 		return ERROR_INVALID_DATA;
+ 		return rdpdr_server_irp_free_with_error(irp, ERROR_INVALID_DATA);
  
 -	const uint32_t fileId = Stream_Get_UINT32(s);    /* FileId (4 bytes) */
 -	const uint8_t information = Stream_Get_UINT8(s); /* Information (1 byte) */
@@ -18,6 +18,21 @@
  	WLog_Print(priv->log, WLOG_DEBUG, "fileId [0x%08" PRIx32 "], information %s", fileId,
  	           fileInformation2str(information));
  
+--- a/libfreerdp/core/server.c
++++ b/libfreerdp/core/server.c
+@@ -590,7 +590,11 @@
+ 			if (!size && (flags & CHANNEL_FLAG_LAST))
+ 				newFlags |= CHANNEL_FLAG_LAST;
+ 
+-			const CHANNEL_PDU_HEADER header = { .length = payloadLen, .flags = newFlags };
++			/* Vistara test server: [MS-RDPBCGR] 2.2.6.1.1 gives every chunk the
++			 * PDU's total length, which ChannelPduTracker checks since 3.34.2;
++			 * the chunk's own length made it drop fragmented client PDUs. */
++			const CHANNEL_PDU_HEADER header = { .length = WINPR_ASSERTING_INT_CAST(UINT32, t),
++				                                .flags = newFlags };
+ 
+ 			channel->offset += payloadLen;
+ 			if ((channel->total != t) || (channel->offset > t))
 --- a/server/shadow/Sample/sample_shadow.c
 +++ b/server/shadow/Sample/sample_shadow.c
 @@ -17,9 +17,14 @@
@@ -340,8 +355,8 @@
  
 --- a/server/shadow/shadow_client.c
 +++ b/server/shadow/shadow_client.c
-@@ -41,6 +41,1817 @@
- #include "shadow_rfx_dirty.h"
+@@ -40,6 +40,1817 @@
+ #include "shadow.h"
  #include "shadow_autodetect.h"
  
 +/* Vistara test server: display control. A client's request for another
@@ -2158,7 +2173,7 @@
  #define TAG CLIENT_TAG("shadow")
  
  #define SHADOW_CLIENT_MAX_INVALID_RECTS 256
-@@ -317,6 +2128,11 @@
+@@ -318,6 +2129,11 @@
  		return FALSE;
  	if (!freerdp_settings_set_bool(settings, FreeRDP_FrameMarkerCommandEnabled, TRUE))
  		return FALSE;
@@ -2170,7 +2185,7 @@
  	if (!freerdp_settings_set_bool(settings, FreeRDP_SurfaceFrameMarkerEnabled, TRUE))
  		return FALSE;
  	if (!freerdp_settings_set_bool(
-@@ -597,6 +2413,32 @@
+@@ -598,6 +2414,32 @@
  	subsystem = server->subsystem;
  	WINPR_ASSERT(subsystem);
  
@@ -2203,7 +2218,7 @@
  	if (freerdp_settings_get_uint32(settings, FreeRDP_ColorDepth) == 24)
  	{
  		if (!freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, 16)) /* disable 24bpp */
-@@ -770,6 +2612,8 @@
+@@ -771,6 +2613,8 @@
  	WINPR_ASSERT(client);
  
  	client->suppressOutput = !(allow);
@@ -2212,10 +2227,10 @@
  
  	if (allow)
  	{
-@@ -3351,6 +5195,10 @@
- 	/* This should only be visited in client thread */
+@@ -3400,6 +5244,10 @@
  	SHADOW_GFX_STATUS gfxstatus = WINPR_C_ARRAY_INIT;
  	BOOL dispTried = FALSE;
+ 	UINT64 outputBlockedSince = 0;
 +	vistaraDisp vistara_disp = WINPR_C_ARRAY_INIT;
 +	vistaraClipboard vistara_clipboard = WINPR_C_ARRAY_INIT;
 +	vistaraDrives vistara_drives = WINPR_C_ARRAY_INIT;
@@ -2223,7 +2238,7 @@
  	rdpUpdate* update = nullptr;
  
  	WINPR_ASSERT(client);
-@@ -3391,6 +5239,9 @@
+@@ -3440,6 +5288,9 @@
  
  	ChannelEvent = WTSVirtualChannelManagerGetEventHandle(client->vcm);
  	WINPR_ASSERT(ChannelEvent);
@@ -2233,7 +2248,7 @@
  
  	rc = freerdp_settings_set_bool(settings, FreeRDP_UnicodeInput, TRUE);
  	WINPR_ASSERT(rc);
-@@ -3449,6 +5300,8 @@
+@@ -3498,6 +5349,8 @@
  		}
  		events[nCount++] = ChannelEvent;
  		events[nCount++] = MessageQueue_Event(MsgQueue);
@@ -2242,7 +2257,7 @@
  
  #if defined(CHANNEL_RDPGFX_SERVER)
  		HANDLE gfxevent = rdpgfx_server_get_event_handle(client->rdpgfx);
-@@ -3472,6 +5325,14 @@
+@@ -3530,6 +5383,14 @@
  		if (status == WAIT_FAILED)
  			goto fail;
  
@@ -2257,7 +2272,7 @@
  		if (UpdateEvent && (WaitForSingleObject(UpdateEvent, 0) == WAIT_OBJECT_0))
  		{
  			/* The UpdateEvent means to start sending current frame. It is
-@@ -3580,6 +5441,8 @@
+@@ -3639,6 +5500,8 @@
  					break;
  
  				case DRDYNVC_STATE_READY:
@@ -2266,7 +2281,7 @@
  #if defined(CHANNEL_AUDIN_SERVER)
  					if (client->audin && !IFCALLRESULT(TRUE, client->audin->IsOpen, client->audin))
  					{
-@@ -3745,6 +5608,16 @@
+@@ -3815,6 +5678,16 @@
  	/* The sound thread uses the channels: stop it first */
  	shadow_client_sound_thread_stop(client);
  
