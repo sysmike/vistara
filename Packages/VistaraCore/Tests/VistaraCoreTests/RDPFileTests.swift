@@ -265,3 +265,29 @@ private let sampleText = """
     #expect(RDPFileMapping.file(from: withCards).integer("redirectsmartcards") == 1)
     #expect(try RDPFileMapping.connection(from: RDPFileMapping.file(from: withCards), name: "PC").usesSmartCards)
 }
+
+/// What the connection list shows and what dragging a connection to another
+/// app gives: an IPv6 host with a port needs brackets, or the port reads as
+/// part of the address.
+@Test func addressesShowThePortOnlyWhenItIsNotTheUsualOne() {
+    func address(_ host: String, _ port: Int) -> String {
+        var connection = Connection(name: "", host: host)
+        connection.port = port
+        return connection.address
+    }
+    #expect(address("build01.example.com", 3389) == "build01.example.com")
+    #expect(address("build01.example.com", 3390) == "build01.example.com:3390")
+    #expect(address("10.0.0.5", 3390) == "10.0.0.5:3390")
+    #expect(address("fe80::1", 3389) == "fe80::1")
+    #expect(address("fe80::1", 3390) == "[fe80::1]:3390")
+
+    let computer = TrustedCertificate(host: "fe80::1", port: 3390, fingerprint: "", dateAdded: Date())
+    #expect(computer.address == "[fe80::1]:3390")
+    func gateway(_ host: String, _ port: UInt16) -> TrustedCertificate {
+        TrustedCertificate(host: host, port: port, fingerprint: "", dateAdded: Date(), isGateway: true)
+    }
+    #expect(gateway("gw.example.com", 443).address == "gw.example.com")
+    #expect(gateway("fd00::1", 8443).address == "[fd00::1]:8443")
+    let computerOn443 = TrustedCertificate(host: "pc", port: 443, fingerprint: "", dateAdded: Date())
+    #expect(computerOn443.address == "pc:443")
+}

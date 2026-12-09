@@ -202,3 +202,13 @@ public final class CertificateTrustStore: Sendable {
         }
     }
 }
+
+extension TrustedCertificate {
+    /// The address as the user types it: the host, and the port after a
+    /// colon when it is not the usual one (3389, or 443 for a gateway), with
+    /// an IPv6 host in brackets then.
+    public var address: String {
+        let usual = isGateway ? Connection.Gateway.defaultPort : Connection.defaultPort
+        return RDPFileMapping.joinAddress(host: host, port: Int(port), defaultPort: usual)
+    }
+}
