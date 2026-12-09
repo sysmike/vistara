@@ -324,6 +324,21 @@ jobs:
           kill "$capturer"
           exit "$status"
 
+      # The app's tests as built here, for the run on macOS 15 below, where
+      # the app cannot be built (#200).
+      - name: Pack the app's tests
+        if: ${{ !cancelled() }}
+        run: ditto -c -k --keepParent build/DerivedData/Build/Products build/app-tests.zip
+
+      - name: Upload the app's tests
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-tests
+          path: build/app-tests.zip
+          retention-days: 3
+          if-no-files-found: error
+
       - name: Show test server log after the app tests
         if: always()
         run: |
@@ -517,3 +532,30 @@ jobs:
           swift test --package-path Packages/VistaraCore || status=1
           swift test --package-path Packages/RDPKit || status=1
           exit "$status"
+
+  # The app's tests on macOS 15, as the app job built them with the pinned
+  # Xcode: the runner's own Xcode cannot compile the app icon there (#200).
+  # Run with the newest Xcode 26 on the runner. Tests that need the test
+  # server skip.
+  macos-15-app-tests:
+    name: Test the app on macOS 15
+    needs: app
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Download the app's tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-tests
+          path: build
+
+      - name: Test the app on macOS 15
+        run: |
+          DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          export DEVELOPER_DIR
+          sw_vers
+          xcodebuild -version
+          ditto -x -k build/app-tests.zip build
+          xctestrun="$(ls build/Products/*.xctestrun | head -1)"
+          echo "Running $xctestrun"
+          xcodebuild test-without-building -xctestrun "$xctestrun" -destination 'platform=macOS,arch=arm64'
