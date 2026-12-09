@@ -37,9 +37,13 @@ The issue links them. Look for:
   sets: `WITH_*`, the `CHANNEL_*` list, and whether `rdpsnd`'s `mac` backend
   or `WITH_MACAUDIO` changed.
 - **The shadow server.** The test server is FreeRDP's shadow server with
-  `scripts/test-server/sample-screen.patch`. Changes to
-  `server/shadow/shadow_client.c`, `Sample/sample_shadow.c`, or
-  `channels/rdpdr/server/rdpdr_main.c` may stop the patch from applying.
+  `scripts/test-server/sample-screen.patch`. Changes to any file it
+  touches may stop the patch from applying: `server/shadow/shadow_client.c`,
+  `shadow_channels.c`, `Sample/sample_shadow.c`, `server/shadow/CMakeLists.txt`,
+  `channels/rdpdr/server/rdpdr_main.c`, and `libfreerdp/core/server.c`. The
+  last carries a fix of FreeRDP's own server since 3.34.2: it gave each
+  chunk of a client's channel data its own length where the PDU tracker
+  wants the total, and so dropped every fragmented PDU.
 
 ## 2. Pin the release
 
@@ -65,9 +69,8 @@ Both notice the new pin and rebuild; there is no cache to clear.
   `winpr3`, never from memory, and adjust the shim.
 - **The test server's patch no longer applies:** recreate it on the new
   release. Unpack the release twice as `a/` and `b/`, apply the old patch to
-  `b/` by hand, and write `diff -u` for `server/shadow/Sample/sample_shadow.c`
-  and `server/shadow/shadow_client.c` (with `--label a/…` and `--label b/…`)
-  to `scripts/test-server/sample-screen.patch`.
+  `b/` by hand, and write `diff -u` for each file the patch touches (with
+  `--label a/…` and `--label b/…`) to `scripts/test-server/sample-screen.patch`.
 - **The header check fails:** `build-freerdp.sh` stops when the installed
   headers differ between arm64 and x86_64 in more than install paths and the
   architecture's name. That means a type or a layout now differs between the

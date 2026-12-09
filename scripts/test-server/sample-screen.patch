@@ -18,6 +18,21 @@
  	WLog_Print(priv->log, WLOG_DEBUG, "fileId [0x%08" PRIx32 "], information %s", fileId,
  	           fileInformation2str(information));
  
+--- a/libfreerdp/core/server.c
++++ b/libfreerdp/core/server.c
+@@ -590,7 +590,11 @@
+ 			if (!size && (flags & CHANNEL_FLAG_LAST))
+ 				newFlags |= CHANNEL_FLAG_LAST;
+ 
+-			const CHANNEL_PDU_HEADER header = { .length = payloadLen, .flags = newFlags };
++			/* Vistara test server: [MS-RDPBCGR] 2.2.6.1.1 gives every chunk the
++			 * PDU's total length, which ChannelPduTracker checks since 3.34.2;
++			 * the chunk's own length made it drop fragmented client PDUs. */
++			const CHANNEL_PDU_HEADER header = { .length = WINPR_ASSERTING_INT_CAST(UINT32, t),
++				                                .flags = newFlags };
+ 
+ 			channel->offset += payloadLen;
+ 			if ((channel->total != t) || (channel->offset > t))
 --- a/server/shadow/Sample/sample_shadow.c
 +++ b/server/shadow/Sample/sample_shadow.c
 @@ -17,9 +17,14 @@
