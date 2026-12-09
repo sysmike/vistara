@@ -7,11 +7,17 @@ import Testing
 /// copy on either side in the middle of a fetch does not spoil it. In the same
 /// suite as the other file tests, which read the same server log.
 extension FileClipboardIntegrationTests {
-    /// Waits until the server's clipboard lines since `before` hold `line`.
-    private func waitForServer(_ line: String, after before: Int) async throws {
+    /// Waits until the server's clipboard lines since `before` hold `line`,
+    /// and says so when they never do, so a later step is not blamed.
+    private func waitForServer(
+        _ line: String, after before: Int, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
         let deadline = ContinuousClock.now + .seconds(30)
         while ContinuousClock.now < deadline, !Self.clipboardLines(after: before).contains(line) {
             try await Task.sleep(for: .milliseconds(50))
+        }
+        if !Self.clipboardLines(after: before).contains(line) {
+            Issue.record("The server never logged “\(line)”", sourceLocation: sourceLocation)
         }
     }
 
@@ -67,6 +73,9 @@ extension FileClipboardIntegrationTests {
 
         let before = Self.serverLog().count
         try await whileConnected { session in
+            // The server puts its own files on the clipboard as the session
+            // starts. Offered before they arrive, the Mac's files race them.
+            _ = try #require(await first(of: session.remoteClipboardFiles, within: .seconds(10)) { !$0.isEmpty })
             session.send([.clipboardFiles(RDPLocalFileOffer(urls: [firstURL]))])
             // Once the server has locked the first file and fetched its first
             // part, and waits, the Mac copies another in its place.
