@@ -22,6 +22,22 @@ struct SharedFolderTests {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path
     }
 
+    /// What the remote computer calls each drive: the folder's name, made
+    /// unique without regard to case, as Windows compares names.
+    @Test
+    func driveNamesAreTheFoldersNamesMadeUnique() {
+        var taken = Set<String>()
+        let names = [
+            "/Users/kim/Projects", "/Volumes/Archive/Projects", "/Users/kim/projects", "/Users/kim/Übersicht", "/"
+        ].map { SharedFolderAccess.driveName(for: URL(fileURLWithPath: $0), avoiding: &taken) }
+        #expect(names == ["Projects", "Projects 2", "projects 3", "Übersicht", "Mac"])
+
+        // A name already used by another drive, in any case, is skipped.
+        var others: Set<String> = ["mac", "mac 2"]
+        #expect(SharedFolderAccess.driveName(for: URL(fileURLWithPath: "/"), avoiding: &others) == "Mac 3")
+        #expect(others.contains("mac 3"))
+    }
+
     @Test
     func aChosenFolderOpensAgainThroughItsBookmark() throws {
         let url = try makeFolder("Transfer")
