@@ -21,6 +21,7 @@ public final class RDPSession: Sendable {
         /// Input accepted while connected, waiting for the session thread.
         var acceptsInput = false
         var pendingInput: [RDPInputEvent] = []
+        var threadEnded: (@Sendable () -> Void)?
     }
 
     /// The remote desktop's pixels. Updated from the session thread while
@@ -148,6 +149,7 @@ public final class RDPSession: Sendable {
         printed.finish()
         remoteApp.finish()
         framebuffer.finish()
+        control.withLock { $0.threadEnded }?()
     }
 
     private func connectAndServe() -> RDPDisconnectReason {
@@ -316,5 +318,14 @@ public final class RDPSession: Sendable {
             }
         }
         return isStopRequested ? nil : answer.withLock { $0 }
+    }
+}
+
+extension RDPSession {
+    /// Calls `body` on the session thread as it ends, after the last state.
+    /// For tests that time the session itself, not when a waiting task gets
+    /// to read its states.
+    func whenThreadEnds(_ body: @escaping @Sendable () -> Void) {
+        control.withLock { $0.threadEnded = body }
     }
 }
