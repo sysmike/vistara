@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 
 @testable import RDPKit
@@ -68,19 +69,25 @@ struct RDPSessionTests {
             },
             certificateDecision: { _ in true }
         )
-        // Timed from the disconnect: the question holds out for 5 seconds,
-        // and setting up the connection before it varies with the machine.
-        var disconnected: Date?
-        let states = await runToEnd(RDPSession(configuration: nobodyHome, delegate: delegate)) { state, session in
+        // Timed from the disconnect to the end of the session's own thread:
+        // the question holds out for 5 seconds. When this test gets to read
+        // the last state depends on how busy the test run's shared threads
+        // are, so that is not timed.
+        let disconnected = OSAllocatedUnfairLock<Date?>(initialState: nil)
+        let ended = OSAllocatedUnfairLock<Date?>(initialState: nil)
+        let session = RDPSession(configuration: nobodyHome, delegate: delegate)
+        session.whenThreadEnds { ended.withLock { $0 = Date() } }
+        let states = await runToEnd(session) { state, session in
             if state == .awaitingCredentials {
-                disconnected = Date()
+                disconnected.withLock { $0 = Date() }
                 session.disconnect()
             }
         }
 
         #expect(states.last == .disconnected(.userRequested))
-        let since = try #require(disconnected)
-        #expect(Date().timeIntervalSince(since) < 2)
+        let since = try #require(disconnected.withLock { $0 })
+        let end = try #require(ended.withLock { $0 })
+        #expect(end.timeIntervalSince(since) < 2)
     }
 
     /// Connects to `configuration` and returns how the attempt failed.
