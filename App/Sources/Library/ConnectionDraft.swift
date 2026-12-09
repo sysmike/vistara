@@ -102,7 +102,13 @@ struct ConnectionDraft: Equatable {
 
     // MARK: Validation
 
-    var trimmedHost: String { host.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The host as typed, without spaces around it, and an IPv6 address
+    /// without the brackets it is often written in: "[fe80::1]" is fe80::1.
+    var trimmedHost: String {
+        let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard host.count > 2, host.hasPrefix("["), host.hasSuffix("]") else { return host }
+        return String(host.dropFirst().dropLast())
+    }
 
     /// Why the host can't be used, or nil.
     var hostProblem: String? {
@@ -112,10 +118,17 @@ struct ConnectionDraft: Equatable {
             return "Enter only the computer’s name, without “rdp://” or a path."
         }
         if host.contains(where: \.isWhitespace) { return "A computer’s name can’t contain spaces." }
-        // One colon followed by digits: a port typed into the wrong field.
+        // One colon followed by digits, or "[address]:port": a port typed
+        // into the wrong field.
         let parts = host.split(separator: ":", omittingEmptySubsequences: false)
         if parts.count == 2, !parts[1].isEmpty, parts[1].allSatisfy(\.isNumber) {
             return "Enter the port in the Port field."
+        }
+        if host.hasPrefix("["), let close = host.firstIndex(of: "]"), host[close...].hasPrefix("]:") {
+            return "Enter the port in the Port field."
+        }
+        if host.contains("[") || host.contains("]") {
+            return "Enter the address without brackets."
         }
         return nil
     }

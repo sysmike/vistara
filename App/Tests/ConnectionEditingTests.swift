@@ -32,11 +32,24 @@ struct ConnectionDraftTests {
             "build01:3390": "Enter the port in the Port field.",
             " build01.example.com ": nil,
             "10.0.4.17": nil,
-            "fe80::1": nil
+            "fe80::1": nil,
+            "[fe80::1]": nil,
+            " [fe80::1] ": nil,
+            "[fe80::1]:3390": "Enter the port in the Port field.",
+            "fe80::1]": "Enter the address without brackets.",
+            "[]": "Enter the address without brackets."
         ]
         for (host, problem) in problems {
             #expect(draft(host: host).hostProblem == problem, "\(host)")
         }
+    }
+
+    /// An IPv6 address is often written in brackets; FreeRDP wants it bare.
+    @Test
+    func anIPv6AddressInBracketsIsSavedWithout() throws {
+        let connection = try #require(draft(host: " [fe80::1] ").connection())
+        #expect(connection.host == "fe80::1")
+        #expect(connection.address == "fe80::1")
     }
 
     @Test
