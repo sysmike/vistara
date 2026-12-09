@@ -70,7 +70,7 @@ struct LoggingIntegrationTests {
         var target = TestHost.target()
         target.usesSmartCards = true
         target.emulatedSmartCard = fixture.card
-        let result = try await onOwnThread { () -> SessionHandle.ConnectResult? in
+        let result = try await onOwnThread { [target] () -> SessionHandle.ConnectResult? in
             guard let handle = SessionHandle() else { return nil }
             let result = handle.connect(to: target) { _ in true }
             let deadline = Date().addingTimeInterval(20)
