@@ -12,25 +12,32 @@ import Testing
 @Suite(.serialized, .enabled(if: TestHost.isTestServer, "Needs the test server from scripts/run-test-server.sh"),
        .timeLimit(.minutes(2)))
 struct AudioIntegrationTests {
-    private func connect(_ audio: RDPAudioMode) throws -> SessionHandle {
-        let handle = try #require(SessionHandle())
+    private func connect(_ audio: RDPAudioMode) async throws -> SessionHandle {
         var target = TestHost.target()
         target.audio = audio
-        #expect(handle.connect(to: target) { _ in true } == .connected)
+        let (handle, result) = try #require(await connectOnOwnThread(to: target))
+        #expect(result == .connected)
         return handle
     }
 
-    /// Processes the session until `done` holds or `seconds` have passed.
-    private func run(_ handle: SessionHandle, seconds: TimeInterval, until done: () -> Bool = { false }) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !done(), Date() < deadline, handle.poll(timeoutMilliseconds: 100) {}
+    /// Processes the session, on a thread of its own, until `done` holds or
+    /// `seconds` have passed.
+    private func run(
+        _ handle: SessionHandle, seconds: TimeInterval,
+        until done: @escaping @Sendable (SessionHandle) -> Bool = { _ in false }
+    ) async throws {
+        let handed = HandedHandle(handle: handle)
+        try await onOwnThread {
+            let deadline = Date().addingTimeInterval(seconds)
+            while !done(handed.handle), Date() < deadline, handed.handle.poll(timeoutMilliseconds: 100) {}
+        }
     }
 
-    @Test func theRemoteComputersSoundReachesThisMacsOutput() throws {
-        let handle = try connect(.thisMac)
+    @Test func theRemoteComputersSoundReachesThisMacsOutput() async throws {
+        let handle = try await connect(.thisMac)
         defer { handle.disconnect() }
         // One second of the tone.
-        run(handle, seconds: 15) { handle.audioStatus.framesReceived >= 44_100 }
+        try await run(handle, seconds: 15) { $0.audioStatus.framesReceived >= 44_100 }
 
         let status = handle.audioStatus
         #expect(status.channelLoaded)
@@ -45,10 +52,10 @@ struct AudioIntegrationTests {
     }
 
     @Test(arguments: [RDPAudioMode.remote, .off])
-    func soundThatDoesNotPlayHereIsNeverSentHere(_ audio: RDPAudioMode) throws {
-        let handle = try connect(audio)
+    func soundThatDoesNotPlayHereIsNeverSentHere(_ audio: RDPAudioMode) async throws {
+        let handle = try await connect(audio)
         defer { handle.disconnect() }
-        run(handle, seconds: 3)
+        try await run(handle, seconds: 3)
 
         let status = handle.audioStatus
         #expect(!status.channelLoaded)
@@ -56,17 +63,17 @@ struct AudioIntegrationTests {
         #expect(status.outputsOpened == 0)
     }
 
-    @Test func theSoundMovesWhenAnotherDefaultOutputIsPicked() throws {
-        let handle = try connect(.thisMac)
+    @Test func theSoundMovesWhenAnotherDefaultOutputIsPicked() async throws {
+        let handle = try await connect(.thisMac)
         defer { handle.disconnect() }
-        run(handle, seconds: 15) { handle.audioStatus.framesReceived > 0 }
+        try await run(handle, seconds: 15) { $0.audioStatus.framesReceived > 0 }
         let before = handle.audioStatus
 
         SessionHandle.pretendAudioOutputChanged()
-        run(handle, seconds: 5) { handle.audioStatus.outputChanges > before.outputChanges }
+        try await run(handle, seconds: 5) { $0.audioStatus.outputChanges > before.outputChanges }
         // The sound goes on after the change.
         let changed = handle.audioStatus
-        run(handle, seconds: 5) { handle.audioStatus.framesReceived > changed.framesReceived + 4_410 }
+        try await run(handle, seconds: 5) { $0.audioStatus.framesReceived > changed.framesReceived + 4_410 }
 
         let after = handle.audioStatus
         #expect(after.outputChanges == before.outputChanges + 1)

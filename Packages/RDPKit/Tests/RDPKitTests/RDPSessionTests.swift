@@ -19,15 +19,17 @@ extension RDPSessionState {
 
 /// Runs a session to its end and returns every state it reported.
 /// `onState` may call `disconnect()`.
+/// Runs the session to its end, calling `onState` with each state. A wait
+/// in `onState` awaits instead of blocking a thread other tests need (#213).
 func runToEnd(
     _ session: RDPSession,
-    onState: (RDPSessionState, RDPSession) -> Void = { _, _ in }
+    onState: (RDPSessionState, RDPSession) async -> Void = { _, _ in }
 ) async -> [RDPSessionState] {
     var states: [RDPSessionState] = []
     session.start()
     for await state in session.states {
         states.append(state)
-        onState(state, session)
+        await onState(state, session)
     }
     return states
 }

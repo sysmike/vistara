@@ -20,28 +20,34 @@ struct KeyboardLayoutIntegrationTests {
     /// Connects with `keyboard` and returns whether the server logged
     /// `expected`. Other suites connect at the same time and log lines of
     /// their own, so the line is looked for, not taken as the last one.
-    private func serverSaw(_ expected: String, connectingWith keyboard: RDPKeyboard) throws -> Bool {
+    private func serverSaw(_ expected: String, connectingWith keyboard: RDPKeyboard) async throws -> Bool {
         let before = Self.keyboardsTheServerSaw().count
-        let handle = try #require(SessionHandle())
-        var target = TestHost.target()
-        target.keyboard = keyboard
-        #expect(handle.connect(to: target) { _ in true } == .connected)
-        defer { handle.disconnect() }
-        // The server logs while the connection is set up; give the line a moment.
-        let deadline = Date().addingTimeInterval(5)
-        while Date() < deadline {
-            if Self.keyboardsTheServerSaw().dropFirst(before).contains(expected) { return true }
-            _ = handle.poll(timeoutMilliseconds: 100)
+        let outcome = try await onOwnThread { () -> (SessionHandle.ConnectResult, Bool)? in
+            guard let handle = SessionHandle() else { return nil }
+            var target = TestHost.target()
+            target.keyboard = keyboard
+            let result = handle.connect(to: target) { _ in true }
+            defer { handle.disconnect() }
+            // The server logs while the connection is set up; give the line a moment.
+            let deadline = Date().addingTimeInterval(5)
+            while Date() < deadline {
+                if Self.keyboardsTheServerSaw().dropFirst(before).contains(expected) { return (result, true) }
+                _ = handle.poll(timeoutMilliseconds: 100)
+            }
+            return (result, false)
         }
-        return false
+        let (result, saw) = try #require(outcome)
+        #expect(result == .connected)
+        return saw
     }
 
-    @Test func theServerReceivesTheMacsLayout() throws {
-        #expect(try serverSaw("layout=0x00000407 type=4 subtype=0", connectingWith: RDPKeyboard(layout: 0x0407)))
+    @Test func theServerReceivesTheMacsLayout() async throws {
+        let saw = try await serverSaw("layout=0x00000407 type=4 subtype=0", connectingWith: RDPKeyboard(layout: 0x0407))
+        #expect(saw)
     }
 
-    @Test func aJapaneseKeyboardArrivesAsOne() throws {
+    @Test func aJapaneseKeyboardArrivesAsOne() async throws {
         let japanese = RDPKeyboard(layout: 0x0411, type: 7, subtype: 2, functionKeys: 12)
-        #expect(try serverSaw("layout=0x00000411 type=7 subtype=2", connectingWith: japanese))
+        #expect(try await serverSaw("layout=0x00000411 type=7 subtype=2", connectingWith: japanese))
     }
 }

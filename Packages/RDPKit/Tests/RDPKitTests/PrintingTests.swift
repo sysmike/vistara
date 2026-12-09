@@ -123,51 +123,69 @@ struct PrintingIntegrationTests {
         }
     }
 
-    @Test func theServersDocumentsArriveFromTheVistaraPrinter() throws {
+    /// What a session printed, read on a thread of its own (#213).
+    private struct Printed: Sendable {
+        var result: SessionHandle.ConnectResult
+        var documents: [RDPPrintedDocument]
+        /// The first document's bytes, read while the session still keeps it.
+        var firstData: Data?
+        var deviceRedirection: Bool
+    }
+
+    /// Connects to `target` and takes what is printed until `count`
+    /// documents arrived or `seconds` passed.
+    private func printed(on target: SessionHandle.Target, count: Int, seconds: TimeInterval) async throws -> Printed {
+        let printed = try await onOwnThread { () -> Printed? in
+            guard let handle = SessionHandle() else { return nil }
+            let result = handle.connect(to: target) { _ in true }
+            defer { handle.disconnect() }
+            var documents: [RDPPrintedDocument] = []
+            let deadline = Date().addingTimeInterval(seconds)
+            while documents.count < count, Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
+                documents += handle.takePrinted()
+            }
+            var firstData: Data?
+            if case .pdf(let url) = documents.first?.content { firstData = try? Data(contentsOf: url) }
+            return Printed(
+                result: result, documents: documents, firstData: firstData,
+                deviceRedirection: handle.settingsGiven.deviceRedirection
+            )
+        }
+        let seen = try #require(printed)
+        #expect(seen.result == .connected)
+        return seen
+    }
+
+    @Test func theServersDocumentsArriveFromTheVistaraPrinter() async throws {
         let scratch = try ScratchFolder()
         defer { scratch.remove() }
         let before = FileClipboardIntegrationTests.serverLog().count
-        let handle = try #require(SessionHandle())
         var target = TestHost.target()
         target.printing = RDPPrinting(folder: scratch.url.appendingPathComponent("Printing"))
-        #expect(handle.connect(to: target) { _ in true } == .connected)
-        defer { handle.disconnect() }
+        let outcome = try await printed(on: target, count: 2, seconds: 20)
+        let documents = outcome.documents
 
-        var documents: [RDPPrintedDocument] = []
-        let deadline = Date().addingTimeInterval(20)
-        while documents.count < 2, Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
-            documents += handle.takePrinted()
-        }
-
-        #expect(handle.settingsGiven.deviceRedirection)
+        #expect(outcome.deviceRedirection)
         let lines = Self.printerLines(after: before)
         #expect(lines.contains("announced name=Vistara driver=Microsoft Print to PDF"))
         #expect(lines.filter { $0.hasPrefix("wrote document=0 ") }.count == 3)
         #expect(documents.count == 2)
-        guard case .pdf(let url) = documents.first?.content else {
+        guard case .pdf = documents.first?.content else {
             Issue.record("Expected a PDF first, got \(documents)")
             return
         }
-        #expect(try Data(contentsOf: url) == Self.serverPDF)
+        #expect(outcome.firstData == Self.serverPDF)
         #expect(documents.first?.size == UInt64(Self.serverPDF.count))
         #expect(documents.last == RDPPrintedDocument(content: .notPDF, size: 16))
     }
 
-    @Test func withoutPrintingNoPrinterIsOffered() throws {
+    @Test func withoutPrintingNoPrinterIsOffered() async throws {
         let before = FileClipboardIntegrationTests.serverLog().count
-        let handle = try #require(SessionHandle())
-        #expect(handle.connect(to: TestHost.target()) { _ in true } == .connected)
-        defer { handle.disconnect() }
-
-        var documents: [RDPPrintedDocument] = []
-        let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, handle.poll(timeoutMilliseconds: 100) {
-            documents += handle.takePrinted()
-        }
+        let outcome = try await printed(on: TestHost.target(), count: .max, seconds: 3)
 
         // Neither a printer nor shared folders: the channel is not even loaded.
-        #expect(!handle.settingsGiven.deviceRedirection)
-        #expect(documents.isEmpty)
+        #expect(!outcome.deviceRedirection)
+        #expect(outcome.documents.isEmpty)
         #expect(!Self.printerLines(after: before).contains { $0.hasPrefix("announced") })
     }
 

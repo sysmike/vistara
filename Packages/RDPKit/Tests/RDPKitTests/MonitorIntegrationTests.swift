@@ -47,10 +47,10 @@ struct MonitorIntegrationTests {
     }
 
     /// Waits until the framebuffer has the given size, and returns the size it has.
-    static func waitForSize(_ session: RDPSession, _ width: Int, _ height: Int) -> (width: Int, height: Int) {
+    static func waitForSize(_ session: RDPSession, _ width: Int, _ height: Int) async -> (width: Int, height: Int) {
         let deadline = Date().addingTimeInterval(10)
         while session.framebuffer.size != (width, height), Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
+            try? await Task.sleep(for: .milliseconds(50))
         }
         return session.framebuffer.size
     }
@@ -91,12 +91,12 @@ extension IntegrationTests {
         var resized = (width: 0, height: 0)
         _ = await runToEnd(session) { state, session in
             guard case .connected = state else { return }
-            _ = MonitorIntegrationTests.waitForSize(session, 1024, 768)
+            _ = await MonitorIntegrationTests.waitForSize(session, 1024, 768)
             let left = RDPMonitor(x: -800, y: 0, width: 800, height: 600, isPrimary: false, scalePercent: 200)
             session.send([.monitorLayout([MonitorIntegrationTests.primary, left])])
-            resized = MonitorIntegrationTests.waitForSize(session, 1824, 768)
+            resized = await MonitorIntegrationTests.waitForSize(session, 1824, 768)
             session.send([.desktopSize(width: 1024, height: 768, scalePercent: 100)])
-            _ = MonitorIntegrationTests.waitForSize(session, 1024, 768)
+            _ = await MonitorIntegrationTests.waitForSize(session, 1024, 768)
             session.disconnect()
         }
         let seen = MonitorIntegrationTests.monitorsTheServerSaw(via: "display-control").dropFirst(before)
