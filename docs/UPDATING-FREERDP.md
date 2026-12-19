@@ -43,7 +43,14 @@ The issue links them. Look for:
   `channels/rdpdr/server/rdpdr_main.c`, and `libfreerdp/core/server.c`. The
   last carries a fix of FreeRDP's own server since 3.34.2: it gave each
   chunk of a client's channel data its own length where the PDU tracker
-  wants the total, and so dropped every fragmented PDU.
+  wants the total, and so dropped every fragmented PDU. Since 3.35.0 the
+  patch logs the monitors a client announces in `shadow_client_capabilities`,
+  not in `shadow_client_post_connect`: the monitor layout step between them
+  now replaces the client's monitors with the server's.
+- **New build options and channels.** A new option that is on by default
+  can bring in code Vistara has never shipped. 3.35.0 added an H.264 decoder
+  through VideoToolbox (`WITH_APPLE_VIDEOTOOLBOX`) and the `rdaccess` and
+  `rdpeci` channels; `scripts/build-freerdp.sh` turns all three off.
 
 ## 2. Pin the release
 

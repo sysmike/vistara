@@ -1,6 +1,6 @@
 --- a/channels/rdpdr/server/rdpdr_main.c
 +++ b/channels/rdpdr/server/rdpdr_main.c
-@@ -3526,11 +3526,14 @@
+@@ -3583,11 +3583,14 @@
  	           ", ioStatus=0x%" PRIx32 "",
  	           deviceId, completionId, ioStatus);
  
@@ -20,19 +20,19 @@
  
 --- a/libfreerdp/core/server.c
 +++ b/libfreerdp/core/server.c
-@@ -590,7 +590,11 @@
- 			if (!size && (flags & CHANNEL_FLAG_LAST))
- 				newFlags |= CHANNEL_FLAG_LAST;
+@@ -595,7 +595,11 @@
+ 		if (!size && (flags & CHANNEL_FLAG_LAST))
+ 			newFlags |= CHANNEL_FLAG_LAST;
  
--			const CHANNEL_PDU_HEADER header = { .length = payloadLen, .flags = newFlags };
-+			/* Vistara test server: [MS-RDPBCGR] 2.2.6.1.1 gives every chunk the
-+			 * PDU's total length, which ChannelPduTracker checks since 3.34.2;
-+			 * the chunk's own length made it drop fragmented client PDUs. */
-+			const CHANNEL_PDU_HEADER header = { .length = WINPR_ASSERTING_INT_CAST(UINT32, t),
-+				                                .flags = newFlags };
+-		const CHANNEL_PDU_HEADER header = { .length = payloadLen, .flags = newFlags };
++		/* Vistara test server: [MS-RDPBCGR] 2.2.6.1.1 gives every chunk the
++		 * PDU's total length, which ChannelPduTracker checks since 3.34.2;
++		 * the chunk's own length made it drop fragmented client PDUs. */
++		const CHANNEL_PDU_HEADER header = { .length = WINPR_ASSERTING_INT_CAST(UINT32, t),
++			                                .flags = newFlags };
  
- 			channel->offset += payloadLen;
- 			if ((channel->total != t) || (channel->offset > t))
+ 		channel->offset += payloadLen;
+ 		if ((channel->total != t) || (channel->offset > t))
 --- a/server/shadow/Sample/sample_shadow.c
 +++ b/server/shadow/Sample/sample_shadow.c
 @@ -17,9 +17,14 @@
@@ -2173,7 +2173,7 @@
  #define TAG CLIENT_TAG("shadow")
  
  #define SHADOW_CLIENT_MAX_INVALID_RECTS 256
-@@ -318,6 +2129,11 @@
+@@ -350,6 +2161,11 @@
  		return FALSE;
  	if (!freerdp_settings_set_bool(settings, FreeRDP_FrameMarkerCommandEnabled, TRUE))
  		return FALSE;
@@ -2185,12 +2185,16 @@
  	if (!freerdp_settings_set_bool(settings, FreeRDP_SurfaceFrameMarkerEnabled, TRUE))
  		return FALSE;
  	if (!freerdp_settings_set_bool(
-@@ -598,6 +2414,32 @@
- 	subsystem = server->subsystem;
+@@ -539,6 +2355,29 @@
+ 	subsystem = client->server->subsystem;
  	WINPR_ASSERT(subsystem);
  
-+	/* Vistara test server: the monitors the client announced when connecting. */
++	/* Vistara test server: the monitors the client announced when connecting.
++	 * Logged here, once per connection: since 3.35.0 the monitor layout step
++	 * replaces them with the server's own before PostConnect. */
++	if (!peer->connected)
 +	{
++		const rdpSettings* settings = peer->context->settings;
 +		const UINT32 count = freerdp_settings_get_uint32(settings, FreeRDP_MonitorCount);
 +		for (UINT32 index = 0; index < count; index++)
 +		{
@@ -2208,6 +2212,13 @@
 +		(void)fflush(stderr);
 +	}
 +
+ 	IFCALLRET(subsystem->ClientCapabilities, ret, subsystem, client);
+ 
+ 	if (!ret)
+@@ -645,6 +2484,13 @@
+ 	subsystem = server->subsystem;
+ 	WINPR_ASSERT(subsystem);
+ 
 +	/* Vistara test server: the keyboard the client says it has. */
 +	(void)fprintf(stderr, "vistara-keyboard layout=0x%08x type=%u subtype=%u\n",
 +	              (unsigned)freerdp_settings_get_uint32(settings, FreeRDP_KeyboardLayout),
@@ -2218,7 +2229,7 @@
  	if (freerdp_settings_get_uint32(settings, FreeRDP_ColorDepth) == 24)
  	{
  		if (!freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, 16)) /* disable 24bpp */
-@@ -771,6 +2613,8 @@
+@@ -819,6 +2665,8 @@
  	WINPR_ASSERT(client);
  
  	client->suppressOutput = !(allow);
@@ -2227,10 +2238,10 @@
  
  	if (allow)
  	{
-@@ -3400,6 +5244,10 @@
- 	SHADOW_GFX_STATUS gfxstatus = WINPR_C_ARRAY_INIT;
+@@ -3449,6 +5297,10 @@
  	BOOL dispTried = FALSE;
  	UINT64 outputBlockedSince = 0;
+ 	UINT64 nextChannelCheck = 0;
 +	vistaraDisp vistara_disp = WINPR_C_ARRAY_INIT;
 +	vistaraClipboard vistara_clipboard = WINPR_C_ARRAY_INIT;
 +	vistaraDrives vistara_drives = WINPR_C_ARRAY_INIT;
@@ -2238,7 +2249,7 @@
  	rdpUpdate* update = nullptr;
  
  	WINPR_ASSERT(client);
-@@ -3440,6 +5288,9 @@
+@@ -3490,6 +5342,9 @@
  
  	ChannelEvent = WTSVirtualChannelManagerGetEventHandle(client->vcm);
  	WINPR_ASSERT(ChannelEvent);
@@ -2248,7 +2259,7 @@
  
  	rc = freerdp_settings_set_bool(settings, FreeRDP_UnicodeInput, TRUE);
  	WINPR_ASSERT(rc);
-@@ -3498,6 +5349,8 @@
+@@ -3548,6 +5403,8 @@
  		}
  		events[nCount++] = ChannelEvent;
  		events[nCount++] = MessageQueue_Event(MsgQueue);
@@ -2257,7 +2268,7 @@
  
  #if defined(CHANNEL_RDPGFX_SERVER)
  		HANDLE gfxevent = rdpgfx_server_get_event_handle(client->rdpgfx);
-@@ -3530,6 +5383,14 @@
+@@ -3590,6 +5447,14 @@
  		if (status == WAIT_FAILED)
  			goto fail;
  
@@ -2272,7 +2283,7 @@
  		if (UpdateEvent && (WaitForSingleObject(UpdateEvent, 0) == WAIT_OBJECT_0))
  		{
  			/* The UpdateEvent means to start sending current frame. It is
-@@ -3639,6 +5500,8 @@
+@@ -3699,6 +5564,8 @@
  					break;
  
  				case DRDYNVC_STATE_READY:
@@ -2281,7 +2292,7 @@
  #if defined(CHANNEL_AUDIN_SERVER)
  					if (client->audin && !IFCALLRESULT(TRUE, client->audin->IsOpen, client->audin))
  					{
-@@ -3815,6 +5678,16 @@
+@@ -3879,6 +5746,16 @@
  	/* The sound thread uses the channels: stop it first */
  	shadow_client_sound_thread_stop(client);
  
