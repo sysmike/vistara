@@ -177,7 +177,7 @@ fetch "$FREERDP_URL" "$FREERDP_SHA256" "$WORK/src/freerdp"
 # Channels Vistara does not use. Fewer parsers of untrusted server data means
 # less attack surface. Kept: cliprdr, disp, drdynvc, drive, printer, rdpdr,
 # rdpgfx, rdpsnd, smartcard, and the small input and graphics helpers.
-DISABLED_CHANNELS=(AUDIN LOCATION PARALLEL RDP2TCP RDPEAR RDPECAM REMDESK SERIAL SSHAGENT TSMF URBDRC)
+DISABLED_CHANNELS=(AUDIN LOCATION PARALLEL RDACCESS RDP2TCP RDPEAR RDPECAM RDPECI REMDESK SERIAL SSHAGENT TSMF URBDRC)
 CHANNEL_FLAGS=()
 for channel in "${DISABLED_CHANNELS[@]}"; do CHANNEL_FLAGS+=("-DCHANNEL_$channel=OFF"); done
 # The printer channel's client is off by default without CUPS. Vistara gives
@@ -197,6 +197,11 @@ CROSS_FLAGS=()
 if [[ "$ARCH" != "$(uname -m)" ]]; then
   CROSS_FLAGS=(-DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR="$ARCH")
 fi
+
+# H.264 stays off, as without FFmpeg it always was: FreeRDP 3.35.0 added a
+# VideoToolbox decoder that is on by default on macOS (WITH_APPLE_VIDEOTOOLBOX).
+# Turning H.264 on is a decision of its own: another parser of server data, and
+# the app's frame path tested with it.
 
 # Runtime checks. Of the options FreeRDP calls runtime checks (rdp.c,
 # option_is_runtime_checks), 3.33.1 has one: WITH_VERBOSE_WINPR_ASSERT, on by
@@ -243,6 +248,7 @@ cmake -S "$WORK/src/freerdp" -B "$WORK/obj/freerdp" ${GENERATOR[@]+"${GENERATOR[
   -DWITH_MANPAGES=OFF \
   -DWITH_WINPR_TOOLS=OFF \
   -DWITH_FFMPEG=OFF \
+  -DWITH_APPLE_VIDEOTOOLBOX=OFF \
   -DWITH_SWSCALE=OFF \
   -DWITH_CAIRO=OFF \
   -DWITH_OPUS=OFF \

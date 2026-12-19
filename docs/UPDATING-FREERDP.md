@@ -40,10 +40,21 @@ The issue links them. Look for:
   `scripts/test-server/sample-screen.patch`. Changes to any file it
   touches may stop the patch from applying: `server/shadow/shadow_client.c`,
   `shadow_channels.c`, `Sample/sample_shadow.c`, `server/shadow/CMakeLists.txt`,
-  `channels/rdpdr/server/rdpdr_main.c`, and `libfreerdp/core/server.c`. The
-  last carries a fix of FreeRDP's own server since 3.34.2: it gave each
-  chunk of a client's channel data its own length where the PDU tracker
-  wants the total, and so dropped every fragmented PDU.
+  and `channels/rdpdr/server/rdpdr_main.c`. Changes elsewhere in the server
+  can still break what the patch expects. Since 3.35.0 the patch:
+  - logs the monitors a client announces in `shadow_client_capabilities`,
+    not in `shadow_client_post_connect`, because the monitor layout step
+    between them replaces the client's monitors with the server's;
+  - gives each client's settings room for 16 monitors, because they start
+    as a copy of the server's, which have room only for the server's one.
+  From 3.34.2 to 3.35.0 the patch also changed `libfreerdp/core/server.c`,
+  because the server and its PDU tracker disagreed on a chunk's length and
+  dropped fragmented client PDUs (file lists). 3.35.0 fixed the tracker, so
+  that change is gone; the file clipboard tests show if it comes back.
+- **New build options and channels.** A new option that is on by default
+  can bring in code Vistara has never shipped. 3.35.0 added an H.264 decoder
+  through VideoToolbox (`WITH_APPLE_VIDEOTOOLBOX`) and the `rdaccess` and
+  `rdpeci` channels; `scripts/build-freerdp.sh` turns all three off.
 
 ## 2. Pin the release
 
