@@ -306,7 +306,7 @@
  }
 --- a/server/shadow/CMakeLists.txt
 +++ b/server/shadow/CMakeLists.txt
-@@ -80,6 +80,8 @@
+@@ -82,6 +82,8 @@
  endif()
  
  list(APPEND LIBS freerdp-server)
@@ -2158,7 +2158,7 @@
  #define TAG CLIENT_TAG("shadow")
  
  #define SHADOW_CLIENT_MAX_INVALID_RECTS 256
-@@ -325,6 +2136,15 @@
+@@ -326,6 +2137,15 @@
  	settings = peer->context->settings;
  	WINPR_ASSERT(settings);
  
@@ -2174,7 +2174,7 @@
  	if (!freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth,
  	                                 freerdp_settings_get_uint32(srvSettings, FreeRDP_ColorDepth)))
  		return FALSE;
-@@ -350,6 +2170,11 @@
+@@ -351,6 +2171,11 @@
  		return FALSE;
  	if (!freerdp_settings_set_bool(settings, FreeRDP_FrameMarkerCommandEnabled, TRUE))
  		return FALSE;
@@ -2186,7 +2186,7 @@
  	if (!freerdp_settings_set_bool(settings, FreeRDP_SurfaceFrameMarkerEnabled, TRUE))
  		return FALSE;
  	if (!freerdp_settings_set_bool(
-@@ -539,6 +2364,29 @@
+@@ -540,6 +2365,29 @@
  	subsystem = client->server->subsystem;
  	WINPR_ASSERT(subsystem);
  
@@ -2216,7 +2216,7 @@
  	IFCALLRET(subsystem->ClientCapabilities, ret, subsystem, client);
  
  	if (!ret)
-@@ -645,6 +2493,13 @@
+@@ -646,6 +2494,13 @@
  	subsystem = server->subsystem;
  	WINPR_ASSERT(subsystem);
  
@@ -2230,7 +2230,7 @@
  	if (freerdp_settings_get_uint32(settings, FreeRDP_ColorDepth) == 24)
  	{
  		if (!freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, 16)) /* disable 24bpp */
-@@ -819,6 +2674,8 @@
+@@ -820,6 +2675,8 @@
  	WINPR_ASSERT(client);
  
  	client->suppressOutput = !(allow);
@@ -2239,7 +2239,7 @@
  
  	if (allow)
  	{
-@@ -3449,6 +5306,10 @@
+@@ -3450,6 +5307,10 @@
  	BOOL dispTried = FALSE;
  	UINT64 outputBlockedSince = 0;
  	UINT64 nextChannelCheck = 0;
@@ -2250,7 +2250,7 @@
  	rdpUpdate* update = nullptr;
  
  	WINPR_ASSERT(client);
-@@ -3490,6 +5351,9 @@
+@@ -3491,6 +5352,9 @@
  
  	ChannelEvent = WTSVirtualChannelManagerGetEventHandle(client->vcm);
  	WINPR_ASSERT(ChannelEvent);
@@ -2260,7 +2260,7 @@
  
  	rc = freerdp_settings_set_bool(settings, FreeRDP_UnicodeInput, TRUE);
  	WINPR_ASSERT(rc);
-@@ -3548,6 +5412,8 @@
+@@ -3549,6 +5413,8 @@
  		}
  		events[nCount++] = ChannelEvent;
  		events[nCount++] = MessageQueue_Event(MsgQueue);
@@ -2269,7 +2269,7 @@
  
  #if defined(CHANNEL_RDPGFX_SERVER)
  		HANDLE gfxevent = rdpgfx_server_get_event_handle(client->rdpgfx);
-@@ -3590,6 +5456,14 @@
+@@ -3591,6 +5457,14 @@
  		if (status == WAIT_FAILED)
  			goto fail;
  
@@ -2281,10 +2281,10 @@
 +		vistara_rail_service(client, &vistara_rail);
 +		vistara_apply_resize(client);
 +
- 		if (UpdateEvent && (WaitForSingleObject(UpdateEvent, 0) == WAIT_OBJECT_0))
- 		{
- 			/* The UpdateEvent means to start sending current frame. It is
-@@ -3699,6 +5573,8 @@
+ 		/* Rounds the subsystem dropped because this client did not take them in time (it waits a
+ 		 * second for each): their damage is gone, so the whole screen goes again. */
+ 		const UINT32 missed =
+@@ -3714,6 +5588,8 @@
  					break;
  
  				case DRDYNVC_STATE_READY:
@@ -2293,7 +2293,7 @@
  #if defined(CHANNEL_AUDIN_SERVER)
  					if (client->audin && !IFCALLRESULT(TRUE, client->audin->IsOpen, client->audin))
  					{
-@@ -3879,6 +5755,16 @@
+@@ -3894,6 +5770,16 @@
  	/* The sound thread uses the channels: stop it first */
  	shadow_client_sound_thread_stop(client);
  
