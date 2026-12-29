@@ -29,6 +29,9 @@ struct FolderRenameTests {
         defer { window.close() }
 
         await waitUntil("the folder's name is being edited") { window.firstResponder is NSTextView }
+        // SwiftUI learns of the focus a few milliseconds later, and Escape
+        // does not reach the field before that (#226).
+        try await Task.sleep(for: .milliseconds(200))
         let editor = try #require(window.firstResponder as? NSTextView)
         editor.selectAll(nil)
         editor.insertText("Renamed", replacementRange: editor.selectedRange())
