@@ -2216,7 +2216,19 @@
  	IFCALLRET(subsystem->ClientCapabilities, ret, subsystem, client);
  
  	if (!ret)
-@@ -646,6 +2494,13 @@
+@@ -597,7 +2445,11 @@
+ 		return FALSE;
+ 	if (!freerdp_settings_set_uint32(settings, FreeRDP_DesktopHeight, resizeHeight))
+ 		return FALSE;
++	/* The sound thread sends the queued data of every channel. Between the Deactivate All and the
++	 * Demand Active that this sends, the client takes such data as an error and disconnects. */
++	EnterCriticalSection(&client->vcmLock);
+ 	rc = update->DesktopResize(update->context);
++	LeaveCriticalSection(&client->vcmLock);
+ 	WLog_INFO(TAG, "Client %s resize requested (%" PRIu32 "x%" PRIu32 "@%" PRIu32 ")",
+ 	          peer->hostname, resizeWidth, resizeHeight,
+ 	          freerdp_settings_get_uint32(settings, FreeRDP_ColorDepth));
+@@ -646,6 +2498,13 @@
  	subsystem = server->subsystem;
  	WINPR_ASSERT(subsystem);
  
@@ -2230,7 +2242,7 @@
  	if (freerdp_settings_get_uint32(settings, FreeRDP_ColorDepth) == 24)
  	{
  		if (!freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, 16)) /* disable 24bpp */
-@@ -820,6 +2675,8 @@
+@@ -820,6 +2679,8 @@
  	WINPR_ASSERT(client);
  
  	client->suppressOutput = !(allow);
@@ -2239,7 +2251,7 @@
  
  	if (allow)
  	{
-@@ -3450,6 +5307,10 @@
+@@ -3450,6 +5311,10 @@
  	BOOL dispTried = FALSE;
  	UINT64 outputBlockedSince = 0;
  	UINT64 nextChannelCheck = 0;
@@ -2250,7 +2262,7 @@
  	rdpUpdate* update = nullptr;
  
  	WINPR_ASSERT(client);
-@@ -3491,6 +5352,9 @@
+@@ -3491,6 +5356,9 @@
  
  	ChannelEvent = WTSVirtualChannelManagerGetEventHandle(client->vcm);
  	WINPR_ASSERT(ChannelEvent);
@@ -2260,7 +2272,7 @@
  
  	rc = freerdp_settings_set_bool(settings, FreeRDP_UnicodeInput, TRUE);
  	WINPR_ASSERT(rc);
-@@ -3549,6 +5413,8 @@
+@@ -3549,6 +5417,8 @@
  		}
  		events[nCount++] = ChannelEvent;
  		events[nCount++] = MessageQueue_Event(MsgQueue);
@@ -2269,7 +2281,7 @@
  
  #if defined(CHANNEL_RDPGFX_SERVER)
  		HANDLE gfxevent = rdpgfx_server_get_event_handle(client->rdpgfx);
-@@ -3591,6 +5457,14 @@
+@@ -3591,6 +5461,14 @@
  		if (status == WAIT_FAILED)
  			goto fail;
  
@@ -2284,7 +2296,7 @@
  		/* Rounds the subsystem dropped because this client did not take them in time (it waits a
  		 * second for each): their damage is gone, so the whole screen goes again. */
  		const UINT32 missed =
-@@ -3714,6 +5588,8 @@
+@@ -3714,6 +5592,8 @@
  					break;
  
  				case DRDYNVC_STATE_READY:
@@ -2293,7 +2305,7 @@
  #if defined(CHANNEL_AUDIN_SERVER)
  					if (client->audin && !IFCALLRESULT(TRUE, client->audin->IsOpen, client->audin))
  					{
-@@ -3894,6 +5770,16 @@
+@@ -3894,6 +5774,16 @@
  	/* The sound thread uses the channels: stop it first */
  	shadow_client_sound_thread_stop(client);
  

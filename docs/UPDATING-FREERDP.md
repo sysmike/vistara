@@ -47,6 +47,9 @@ The issue links them. Look for:
     between them replaces the client's monitors with the server's;
   - gives each client's settings room for 16 monitors, because they start
     as a copy of the server's, which have room only for the server's one.
+  The patch also keeps the shadow server's sound thread from sending channel
+  data in the middle of a resize, in `shadow_send_desktop_resize`. Without
+  that, a client now and then loses its connection (#225).
   From 3.34.2 to 3.35.0 the patch also changed `libfreerdp/core/server.c`,
   because the server and its PDU tracker disagreed on a chunk's length and
   dropped fragmented client PDUs (file lists). 3.35.0 fixed the tracker, so
