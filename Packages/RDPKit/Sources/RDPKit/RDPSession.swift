@@ -93,7 +93,7 @@ public final class RDPSession: Sendable {
 
     /// Sends input to the remote computer, in order. Returns at once; the
     /// session thread does the sending. Input is dropped while the session is
-    /// not connected.
+    /// not connected, and waits while the server resizes the desktop.
     public func send(_ events: [RDPInputEvent]) {
         guard !events.isEmpty else { return }
         control.withLock { control in
@@ -223,6 +223,8 @@ public final class RDPSession: Sendable {
         case .failed(let failure): return .connectionFailed(failure)
         }
 
+        // Before saying so, or input sent in answer to it could be dropped.
+        control.withLock { $0.acceptsInput = true }
         continuation.yield(.connected(width: handle.framebufferWidth, height: handle.framebufferHeight))
         if configuration.usesSmartCards { Self.log.notice("Smart cards offered to the remote computer") }
         let reason = run(handle)
@@ -248,7 +250,6 @@ public final class RDPSession: Sendable {
 
     /// Exchanges input, pictures, and the clipboard until the session ends.
     private func run(_ handle: SessionHandle) -> RDPDisconnectReason {
-        control.withLock { $0.acceptsInput = true }
         defer {
             control.withLock { control in
                 control.acceptsInput = false
@@ -261,7 +262,9 @@ public final class RDPSession: Sendable {
                 handle.disconnect()
                 return .connectionLost(failure)
             }
-            sendPendingInput(to: handle)
+            // Kept until then, or a key release could be lost and the key
+            // stay down on the remote computer (#227).
+            if handle.isSettled { sendPendingInput(to: handle) }
             publishChanges(from: handle)
             if let cursor = handle.takeCursor() { framebuffer.setCursor(cursor) }
             if let text = handle.takeRemoteClipboardText() { remoteClipboardContinuation.yield(text) }

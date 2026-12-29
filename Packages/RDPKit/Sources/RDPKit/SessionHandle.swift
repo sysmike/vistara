@@ -181,6 +181,10 @@ final class SessionHandle {
         vistara_session_poll(session, timeoutMilliseconds)
     }
 
+    /// Whether input sent now reaches the remote computer. False while the
+    /// server activates the connection, as when it resizes the desktop.
+    var isSettled: Bool { vistara_session_is_settled(session) }
+
     /// Sends one input event. False when not connected or sending failed.
     @discardableResult
     func send(_ event: RDPInputEvent) -> Bool {
