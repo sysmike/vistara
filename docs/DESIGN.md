@@ -463,6 +463,10 @@ A few keys have no exact counterpart. *Judgment:*
 When the keyboard focus leaves a session, every key the remote computer
 believes is held is released, so Command-Tab never leaves a modifier stuck.
 
+Input waits while the server resizes the desktop and is sent, in order, when
+the first picture of the new size arrives, or after a second without one. Sent
+earlier it would be lost, and a lost release leaves a key stuck.
+
 ### Pointer
 
 - The pointer acts on the remote pixel under it, at any window size and on

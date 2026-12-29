@@ -482,6 +482,11 @@ bool vistara_session_poll(vistara_session *session, uint32_t timeout_ms);
 /// session is not destroyed concurrently.
 void vistara_session_wake(vistara_session *session);
 
+/// Whether the server is done activating the connection, which it does after
+/// connecting and again whenever it resizes the desktop. Input sent before
+/// that is lost: FreeRDP drops it without an error, and so may the server.
+bool vistara_session_is_settled(const vistara_session *session);
+
 /// Sends a key press or release as an RDP scancode. `extended` selects the
 /// extended (E0) variant of the code, as for the arrow keys. Returns false
 /// when not connected or when sending failed.

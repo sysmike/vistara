@@ -1164,27 +1164,29 @@ static bool supports_display_updates(rdpContext *context) {
     return freerdp_settings_get_bool(context->settings, FreeRDP_SuppressOutput) && context->update->SuppressOutput;
 }
 
-/// How long a waiting Suppress Output waits for the server's first picture.
-static const uint64_t display_updates_picture_wait_ms = 1000;
+/// How long to wait for the server's first picture after an activation.
+static const uint64_t activation_picture_wait_ms = 1000;
 
-/// Sends a waiting Suppress Output once the connection is active and the
-/// server is done activating it. Sent while the server is (re)activating the
-/// connection, it can make the server drop it.
+/// Whether the connection is active and the server is done activating it.
 ///
 /// Active alone is not enough: a server may resize the desktop the moment the
 /// client turns active, which starts an activation the client learns of only
 /// later. The server's first picture after an activation says it is done. A
 /// server told to send no pictures may send none, and one may be slow, so after
-/// a second the update goes anyway.
+/// a second the activation counts as done anyway.
+bool vistara_session_is_settled(const vistara_session *session) {
+    if (!session->connected || freerdp_get_state(session->instance->context) != CONNECTION_STATE_ACTIVE) {
+        return false;
+    }
+    return session->painted_since_activation || !session->server_sends_pictures ||
+           GetTickCount64() - session->activation_started >= activation_picture_wait_ms;
+}
+
+/// Sends a waiting Suppress Output once the server is done activating the
+/// connection. Sent earlier, it can make the server drop the connection.
 static void send_pending_display_updates(vistara_session *session) {
     rdpContext *context = session->instance->context;
-    if (!session->has_pending_display_updates || !session->connected ||
-        freerdp_get_state(context) != CONNECTION_STATE_ACTIVE) {
-        return;
-    }
-    const bool settled = session->painted_since_activation || !session->server_sends_pictures ||
-                         GetTickCount64() - session->activation_started >= display_updates_picture_wait_ms;
-    if (!settled) {
+    if (!session->has_pending_display_updates || !vistara_session_is_settled(session)) {
         return;
     }
     session->has_pending_display_updates = false;
